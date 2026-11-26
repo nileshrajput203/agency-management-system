@@ -222,6 +222,11 @@ function replaceCell(
   formula: string | null,
   value: string | number | null
 ): string {
+  const pattern = new RegExp(`<c r="${cellRef}"[^>]*(?:/>|>.*?</c>)`);
+  const existingMatch = xml.match(pattern);
+  const existingStyleMatch = existingMatch?.[0]?.match(/\bs="(\d+)"/);
+  const resolvedStyleId = existingStyleMatch?.[1] || styleId;
+
   let content = "";
   if (formula) content += `<f>${escapeXml(formula)}</f>`;
   if (cellType === "inlineStr") {
@@ -236,15 +241,14 @@ function replaceCell(
 
   const typeAttr = cellType ? ` t="${cellType}"` : "";
   const newCell = content
-    ? `<c r="${cellRef}" s="${styleId}"${typeAttr}>${content}</c>`
-    : `<c r="${cellRef}" s="${styleId}"${typeAttr}/>`;
-  const pattern = new RegExp(`<c r="${cellRef}"[^>]*(?:/>|>.*?</c>)`);
+    ? `<c r="${cellRef}" s="${resolvedStyleId}"${typeAttr}>${content}</c>`
+    : `<c r="${cellRef}" s="${resolvedStyleId}"${typeAttr}/>`;
   return xml.replace(pattern, newCell);
 }
 
 function getMasterTemplateBuffer(): Buffer {
   const possiblePaths = [
-    "C:\\Users\\USER\\Downloads\\BlinkBeyond_Intern_Kit_v4\\BlinkBeyond_Intern_Kit_v4\\Excel\\14_Invoice_Format.xlsx",
+    "C:\\Users\\USER\\Downloads\\Final_Intern_Kit\\Final_Intern_Kit\\Excel\\14_Invoice_Format.xlsx",
     path.resolve(currentDir, "../../templates/INVOICE_FORMAT.xlsx"),
     path.resolve(currentDir, "../templates/INVOICE_FORMAT.xlsx"),
     path.resolve(process.cwd(), "artifacts/api-server/templates/INVOICE_FORMAT.xlsx"),
@@ -409,7 +413,7 @@ export function generateInvoiceMasterExcel(inv: any): Buffer {
   sheetXml = replaceCell(sheetXml, "J42", "243", null, "IF($W$3=1,ROUND($W$13/2,2),0)", cgst);
   sheetXml = replaceCell(sheetXml, "T42", "243", null, "J42", cgst);
 
-  sheetXml = replaceCell(sheetXml, "J43", "243", null, "J42", sgst);
+  sheetXml = replaceCell(sheetXml, "J43", "249", null, "IF($W$3=1,ROUND($W$13,2)-J42,0)", sgst);
   sheetXml = replaceCell(sheetXml, "T43", "243", null, "J43", sgst);
 
   sheetXml = replaceCell(sheetXml, "J44", "243", null, "IF($W$3=1,0,ROUND($W$13,2))", igst);

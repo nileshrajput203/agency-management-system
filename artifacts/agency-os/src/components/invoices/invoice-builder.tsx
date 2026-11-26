@@ -43,15 +43,27 @@ function saveBiz(data: BuilderForm) {
 export function InvoiceBuilder({ onBack, editData }: { onBack: () => void; editData?: Record<string, unknown> | null }) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const canViewClients = canManageModule(user, "clients");
+  const canViewClients = canManageModule(user, "clients") || canManageModule(user, "invoices") || canManageModule(user, "finance");
+  const canCreateClients = canManageModule(user, "clients") || user?.systemRole === "SUPER_ADMIN";
   const { data: clients } = useListClients(undefined, {
     query: { enabled: canViewClients } as any,
   });
   const logoRef = useRef<HTMLInputElement>(null);
-  const sigRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
-  const [sigUploading, setSigUploading] = useState(false);
+  const [showNewClient, setShowNewClient] = useState(false);
+  const [creatingClient, setCreatingClient] = useState(false);
+  const [newClient, setNewClient] = useState({
+    companyName: "",
+    gstin: "",
+    billingAddress: "",
+    city: "",
+    state: "Maharashtra",
+    postalCode: "",
+    phone: "",
+    email: "",
+    panNumber: "",
+  });
   const [invoiceType, setInvoiceType] = useState<"TAX_INVOICE" | "PROFORMA">(
     ((editData?.invoiceType as string) === "PROFORMA" ? "PROFORMA" : "TAX_INVOICE")
   );
@@ -442,7 +454,136 @@ export function InvoiceBuilder({ onBack, editData }: { onBack: () => void; editD
               <div className="space-y-1.5 sm:col-span-2">
                 {canViewClients ? (
                   <>
-                    <Label className="text-xs font-semibold">Select Client *</Label>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold">Select Client *</Label>
+                      {canCreateClients && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs text-primary hover:text-primary"
+                          onClick={() => setShowNewClient((v) => !v)}
+                        >
+                          <Plus className="h-3 w-3 mr-1" />
+                          {showNewClient ? "Close" : "Add New Client"}
+                        </Button>
+                      )}
+                    </div>
+                    {showNewClient && (
+                      <div className="p-3.5 rounded-lg border border-primary/30 bg-primary/5 space-y-2.5 my-2">
+                        <div className="text-xs font-semibold text-primary">Quick Add Client (Auto-fills & Saves to Directory)</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <Input
+                            placeholder="Company / Client Name *"
+                            value={newClient.companyName}
+                            onChange={(e) => setNewClient((p) => ({ ...p, companyName: e.target.value }))}
+                            className="text-xs h-8"
+                          />
+                          <Input
+                            placeholder="Client GSTIN (e.g. 27AHQPB7460C1ZE)"
+                            value={newClient.gstin}
+                            onChange={(e) => setNewClient((p) => ({ ...p, gstin: e.target.value }))}
+                            className="text-xs h-8 font-mono"
+                          />
+                          <Input
+                            placeholder="Billing Address"
+                            value={newClient.billingAddress}
+                            onChange={(e) => setNewClient((p) => ({ ...p, billingAddress: e.target.value }))}
+                            className="text-xs h-8 sm:col-span-2"
+                          />
+                          <Input
+                            placeholder="City"
+                            value={newClient.city}
+                            onChange={(e) => setNewClient((p) => ({ ...p, city: e.target.value }))}
+                            className="text-xs h-8"
+                          />
+                          <Input
+                            placeholder="State (e.g. Maharashtra)"
+                            value={newClient.state}
+                            onChange={(e) => setNewClient((p) => ({ ...p, state: e.target.value }))}
+                            className="text-xs h-8"
+                          />
+                          <Input
+                            placeholder="PIN Code"
+                            value={newClient.postalCode}
+                            onChange={(e) => setNewClient((p) => ({ ...p, postalCode: e.target.value }))}
+                            className="text-xs h-8"
+                          />
+                          <Input
+                            placeholder="Phone"
+                            value={newClient.phone}
+                            onChange={(e) => setNewClient((p) => ({ ...p, phone: e.target.value }))}
+                            className="text-xs h-8"
+                          />
+                          <Input
+                            placeholder="Email"
+                            value={newClient.email}
+                            onChange={(e) => setNewClient((p) => ({ ...p, email: e.target.value }))}
+                            className="text-xs h-8"
+                          />
+                          <Input
+                            placeholder="PAN (Optional)"
+                            value={newClient.panNumber}
+                            onChange={(e) => setNewClient((p) => ({ ...p, panNumber: e.target.value }))}
+                            className="text-xs h-8 font-mono"
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowNewClient(false)}>
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7 text-xs"
+                            disabled={creatingClient || !newClient.companyName.trim()}
+                            onClick={async () => {
+                              setCreatingClient(true);
+                              try {
+                                const res = await fetch("/api/clients", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json", ...authHeaders() },
+                                  body: JSON.stringify({
+                                    ...newClient,
+                                    companyName: newClient.companyName.trim(),
+                                    status: "ACTIVE",
+                                    category: "ONE_TIME",
+                                  }),
+                                });
+                                if (!res.ok) {
+                                  const err = await res.json().catch(() => ({}));
+                                  throw new Error(err.error || "Failed to add client");
+                                }
+                                const created = await res.json();
+                                await qc.invalidateQueries({ queryKey: getListClientsQueryKey() });
+                                setValue("clientId", created.id);
+                                setValue("clientPhone", created.phone || "");
+                                setValue("clientEmail", created.email || "");
+                                setValue("clientGstin", created.gstin || "");
+                                setValue("clientAddress", created.billingAddress || "");
+                                setValue("clientCity", created.city || "");
+                                setValue("clientState", created.state || "Maharashtra");
+                                setValue("clientPostalCode", created.postalCode || "");
+                                setValue("clientPan", created.panNumber || "");
+                                const cState = (created.state || "").trim().toLowerCase();
+                                const cGstin = (created.gstin || "").trim();
+                                const isInterstate = (!cState.includes("maharashtra") && !cState.includes("mh") && !cGstin.startsWith("27") && (cState.length > 0 || cGstin.length >= 2));
+                                setValue("gstType", isInterstate ? "IGST" : "CGST_SGST");
+                                setShowNewClient(false);
+                                setNewClient({ companyName: "", gstin: "", billingAddress: "", city: "", state: "Maharashtra", postalCode: "", phone: "", email: "", panNumber: "" });
+                                toast.success(`✨ Client "${created.companyName}" saved & auto-filled!`);
+                              } catch (err: any) {
+                                toast.error(err?.message || "Failed to create client");
+                              } finally {
+                                setCreatingClient(false);
+                              }
+                            }}
+                          >
+                            {creatingClient ? "Saving…" : "Save & Select Client"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                     <Controller control={control} name="clientId" render={({ field }) => (
                       <Select
                         value={field.value ?? ""}
@@ -508,14 +649,15 @@ export function InvoiceBuilder({ onBack, editData }: { onBack: () => void; editD
               <div className="space-y-1.5">
                 <Label className="text-xs">State / Place of Supply</Label>
                 <Input
-                  {...register("clientState")}
+                  {...register("clientState", {
+                    onChange: (e) => {
+                      const st = e.target.value.trim().toLowerCase();
+                      const gstin = (watched.clientGstin || "").trim();
+                      const isInter = (!st.includes("maharashtra") && !st.includes("mh") && !gstin.startsWith("27") && st.length > 0);
+                      setValue("gstType", isInter ? "IGST" : "CGST_SGST");
+                    },
+                  })}
                   placeholder="Maharashtra"
-                  onChange={(e) => {
-                    const st = e.target.value.trim().toLowerCase();
-                    const gstin = (watched.clientGstin || "").trim();
-                    const isInter = (!st.includes("maharashtra") && !st.includes("mh") && !gstin.startsWith("27") && st.length > 0);
-                    setValue("gstType", isInter ? "IGST" : "CGST_SGST");
-                  }}
                 />
               </div>
 
@@ -526,15 +668,16 @@ export function InvoiceBuilder({ onBack, editData }: { onBack: () => void; editD
               <div className="space-y-1.5">
                 <Label className="text-xs">Client GSTIN</Label>
                 <Input
-                  {...register("clientGstin")}
+                  {...register("clientGstin", {
+                    onChange: (e) => {
+                      const gstin = e.target.value.trim();
+                      const st = (watched.clientState || "").trim().toLowerCase();
+                      const isInter = (!gstin.startsWith("27") && !st.includes("maharashtra") && !st.includes("mh") && gstin.length >= 2);
+                      setValue("gstType", isInter ? "IGST" : "CGST_SGST");
+                    },
+                  })}
                   placeholder="27AHQPB7460C1ZE"
                   className="font-mono text-xs"
-                  onChange={(e) => {
-                    const gstin = e.target.value.trim();
-                    const st = (watched.clientState || "").trim().toLowerCase();
-                    const isInter = (!gstin.startsWith("27") && !st.includes("maharashtra") && !st.includes("mh") && gstin.length >= 2);
-                    setValue("gstType", isInter ? "IGST" : "CGST_SGST");
-                  }}
                 />
               </div>
 
@@ -772,39 +915,26 @@ export function InvoiceBuilder({ onBack, editData }: { onBack: () => void; editD
           </CardContent>
         </Card>
 
-        {/* Signature */}
+        {/* Notes & Terms (Signature/Stamp is built into 14_Invoice_Format.xlsx) */}
         <Card>
           <CardContent className="p-5">
-            <SectionHead icon={<FileText className="h-4 w-4" />} title="Signature & Notes" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div>
-                <Label className="text-xs mb-2 block">Signature</Label>
-                {watched.signatureUrl ? (
-                  <div className="relative h-24 rounded-lg border border-border bg-muted/30 flex items-center justify-center overflow-hidden">
-                    <img src={watched.signatureUrl} alt="Signature" className="max-h-full max-w-full object-contain" />
-                    <button type="button" className="absolute top-1 right-1 p-0.5 bg-background/80 rounded-full text-muted-foreground hover:text-destructive"
-                      onClick={() => setValue("signatureUrl", "")}><XIcon className="h-3 w-3" /></button>
-                  </div>
-                ) : (
-                  <div className="h-24 rounded-lg border-2 border-dashed border-border flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-primary/50 hover:bg-muted/30 transition-colors"
-                    onClick={() => sigRef.current?.click()}>
-                    {sigUploading
-                      ? <UploadCloud className="h-5 w-5 text-primary animate-bounce" />
-                      : <><UploadCloud className="h-5 w-5 text-muted-foreground" /><span className="text-xs text-muted-foreground">Upload Signature</span></>}
-                  </div>
-                )}
-                <input ref={sigRef} type="file" accept="image/*" className="hidden"
-                  onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f, setSigUploading, "signatureUrl"); }} />
+            <div className="flex items-center justify-between mb-4 pb-2 border-b border-border">
+              <div className="flex items-center gap-2">
+                <span className="text-primary"><FileText className="h-4 w-4" /></span>
+                <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Notes & Terms</h3>
               </div>
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Terms & Conditions</Label>
-                  <Textarea {...register("termsAndConditions")} placeholder="Payment due within 30 days…" className="text-xs resize-none h-20" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Notes</Label>
-                  <Textarea {...register("notes")} placeholder="Thank you for your business!" className="text-xs resize-none h-16" />
-                </div>
+              <span className="text-xs text-muted-foreground">
+                Official Blink Beyond stamp & signature from <code className="font-mono">14_Invoice_Format.xlsx</code> are applied automatically.
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Terms & Conditions</Label>
+                <Textarea {...register("termsAndConditions")} placeholder="Payment due within 30 days…" className="text-xs resize-none h-20" />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Notes</Label>
+                <Textarea {...register("notes")} placeholder="Thank you for choosing us." className="text-xs resize-none h-20" />
               </div>
             </div>
           </CardContent>
