@@ -13,7 +13,7 @@ import {
 import {
   LayoutDashboard, Users, TrendingUp, FolderKanban, CheckSquare,
   Calendar, Receipt, FileText, ShoppingCart, ClipboardList, Clock, Umbrella,
-  UserCog, Settings, Sun, Moon, LogOut, ChevronRight, Briefcase, Flame, Sheet, CalendarDays, BarChart3, Wallet, Search,
+  UserCog, Settings, Sun, Moon, LogOut, ChevronRight, Briefcase, Flame, Sheet, CalendarDays, BarChart3, Wallet, Search, ShieldCheck,
 } from "lucide-react";
 import { NotificationsPopover } from "@/components/common/NotificationsPopover";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
@@ -72,6 +72,7 @@ const navGroups: NavGroup[] = [
       { label: "Attendance", href: "/attendance", icon: <Clock className="h-4 w-4" /> },
       { label: "Payroll & Salaries", href: "/payroll", icon: <Wallet className="h-4 w-4 text-teal-500" /> },
       { label: "Leave Management", href: "/leaves", icon: <Umbrella className="h-4 w-4" /> },
+      { label: "Approval Centre", href: "/approvals", icon: <ShieldCheck className="h-4 w-4 text-primary" /> },
       { label: "Team & Roles", href: "/users", icon: <UserCog className="h-4 w-4" /> },
     ],
   },

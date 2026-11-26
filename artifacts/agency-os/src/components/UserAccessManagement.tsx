@@ -171,6 +171,9 @@ export function UserAccessManagement() {
             <TabsTrigger value="permissions" className="gap-1.5 text-xs">
               <Users className="h-3.5 w-3.5" /> Team Permissions
             </TabsTrigger>
+            <TabsTrigger value="matrix" className="gap-1.5 text-xs">
+              <Key className="h-3.5 w-3.5" /> Role Matrix
+            </TabsTrigger>
             <TabsTrigger value="audit" className="gap-1.5 text-xs">
               <History className="h-3.5 w-3.5" /> Audit Trail
             </TabsTrigger>
@@ -453,7 +456,198 @@ export function UserAccessManagement() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* ROLE PERMISSION MATRIX TAB */}
+        <TabsContent value="matrix" className="space-y-4">
+          <RolePermissionMatrixEditor isRootAdmin={isRootAdmin} onSaved={refetchLogs} />
+        </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+const SCOPES = ["OWN", "ASSIGNED", "TEAM", "DEPARTMENT", "PROJECT", "ORG"] as const;
+
+function RolePermissionMatrixEditor({
+  isRootAdmin,
+  onSaved,
+}: {
+  isRootAdmin: boolean;
+  onSaved: () => void;
+}) {
+  const [selectedRoleId, setSelectedRoleId] = useState<string>("");
+  const [draftPerms, setDraftPerms] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  const { data: matrix, isLoading, refetch } = useQuery<{
+    roles: Array<{ id: string; name: string; description?: string | null }>;
+    permissions: Array<{ id: string; code: string; module: string; action: string }>;
+    rolePermissions: Array<{ roleId: string; permissionId: string; scope: string }>;
+  }>({
+    queryKey: ["/api/roles/matrix"],
+    queryFn: async () => {
+      const token = localStorage.getItem("agency_token") || localStorage.getItem("token") || "";
+      const res = await fetch("/api/roles/matrix", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Failed to load role matrix");
+      return res.json();
+    },
+  });
+
+  const roles = matrix?.roles ?? [];
+  const permissions = matrix?.permissions ?? [];
+  const activeRoleId = selectedRoleId || roles[0]?.id || "";
+
+  const selectRole = (roleId: string) => {
+    setSelectedRoleId(roleId);
+    const map: Record<string, string> = {};
+    for (const rp of matrix?.rolePermissions ?? []) {
+      if (rp.roleId === roleId) map[rp.permissionId] = rp.scope || "ORG";
+    }
+    setDraftPerms(map);
+  };
+
+  // Initialize draft when matrix loads and no draft has been touched
+  const effectiveMap: Record<string, string> =
+    selectedRoleId || Object.keys(draftPerms).length > 0
+      ? draftPerms
+      : (matrix?.rolePermissions ?? [])
+          .filter((rp) => rp.roleId === activeRoleId)
+          .reduce((acc, rp) => ({ ...acc, [rp.permissionId]: rp.scope || "ORG" }), {} as Record<string, string>);
+
+  const modules = Array.from(new Set(permissions.map((p) => p.module)));
+
+  async function saveMatrix() {
+    if (!activeRoleId) return;
+    setSaving(true);
+    try {
+      const token = localStorage.getItem("agency_token") || localStorage.getItem("token") || "";
+      const payload = Object.entries(effectiveMap).map(([permissionId, scope]) => ({ permissionId, scope }));
+      const res = await fetch(`/api/roles/${activeRoleId}/permissions`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ permissions: payload }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update role matrix");
+      }
+      toast.success("Role permission matrix saved & sessions refreshed");
+      await refetch();
+      onSaved();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save role permissions");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Key className="h-4 w-4 text-primary" /> Owner-Editable Role Permission Matrix
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Configure granular action permissions and scopes per role. Changes revoke active sessions immediately.
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={activeRoleId}
+              onChange={(e) => selectRole(e.target.value)}
+              className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium"
+            >
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" className="h-8 text-xs" disabled={!isRootAdmin || saving || !activeRoleId} onClick={saveMatrix}>
+              {saving ? "Saving…" : "Save Role Matrix"}
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="py-8 text-center text-xs text-muted-foreground">Loading permission matrix…</div>
+        ) : (
+          <div className="overflow-x-auto border rounded-lg">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-muted/50 border-b">
+                  <th className="py-2 px-3 text-left font-semibold">Module</th>
+                  <th className="py-2 px-3 text-left font-semibold">Action Permissions & Scope</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {modules.map((mod) => {
+                  const modPerms = permissions.filter((p) => p.module === mod);
+                  return (
+                    <tr key={mod} className="hover:bg-muted/20">
+                      <td className="py-2.5 px-3 font-semibold uppercase tracking-wide text-[11px] text-muted-foreground align-top w-36">
+                        {mod.replace(/_/g, " ")}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-wrap gap-2">
+                          {modPerms.map((perm) => {
+                            const enabled = Boolean(effectiveMap[perm.id]);
+                            const scope = effectiveMap[perm.id] || "ORG";
+                            return (
+                              <div
+                                key={perm.id}
+                                className={cn(
+                                  "flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]",
+                                  enabled ? "border-primary/40 bg-primary/5" : "border-border bg-background",
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={enabled}
+                                  disabled={!isRootAdmin}
+                                  onChange={(e) => {
+                                    const next = { ...effectiveMap };
+                                    if (e.target.checked) next[perm.id] = scope;
+                                    else delete next[perm.id];
+                                    setDraftPerms(next);
+                                  }}
+                                />
+                                <span className="font-medium">{perm.action}</span>
+                                {enabled && (
+                                  <select
+                                    value={scope}
+                                    disabled={!isRootAdmin}
+                                    onChange={(e) => setDraftPerms({ ...effectiveMap, [perm.id]: e.target.value })}
+                                    className="bg-transparent text-[10px] font-mono text-primary outline-none"
+                                  >
+                                    {SCOPES.map((sc) => (
+                                      <option key={sc} value={sc}>
+                                        {sc}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

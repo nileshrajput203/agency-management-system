@@ -31,6 +31,7 @@ export * from "./holidays";
 export * from "./shoots";
 export * from "./milestones";
 export * from "./storedFiles";
+export * from "./approvals";
 
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
@@ -50,7 +51,8 @@ export { agencySettingsTable as agencySettings } from "./settings";
 export { purchaseOrdersTable as purchaseOrders } from "./purchaseOrders";
 export { purchaseOrderItemsTable as purchaseOrderItems } from "./purchaseOrders";
 export { vendorsTable as vendors } from "./vendors";
-export { rolesTable as roles, permissionsTable as permissions, rolePermissionsTable as rolePermissions, userRolesTable as userRoles } from "./rbac";
+export { rolesTable as roles, permissionsTable as permissions, rolePermissionsTable as rolePermissions, userRolesTable as userRoles, userPermissionOverridesTable as userPermissionOverrides } from "./rbac";
+export { approvalRequestsTable as approvalRequests, workflowOutboxTable as workflowOutbox } from "./approvals";
 export { paymentsTable as payments } from "./payments";
 export { employeesTable as employees } from "./employees";
 export { commentsTable as comments } from "./comments";

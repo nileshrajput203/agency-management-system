@@ -40,6 +40,7 @@ function decodeBase64url(input: string): string {
 
 export interface JwtPayload {
   sub: string;
+  tv?: number;
   iat: number;
   exp: number;
   [key: string]: unknown;
@@ -48,18 +49,19 @@ export interface JwtPayload {
 export interface RefreshTokenPayload {
   sub: string;
   type: "refresh";
+  tv?: number;
   iat: number;
   exp: number;
 }
 
-export function signToken(userId: string): string {
+export function signToken(userId: string, tokenVersion?: number): string {
   const secret = getSecret();
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const now = Math.floor(Date.now() / 1000);
   const expirySeconds = parseExpirySeconds();
-  const payload = base64url(
-    JSON.stringify({ sub: userId, iat: now, exp: now + expirySeconds })
-  );
+  const body: Record<string, unknown> = { sub: userId, iat: now, exp: now + expirySeconds };
+  if (typeof tokenVersion === "number") body.tv = tokenVersion;
+  const payload = base64url(JSON.stringify(body));
   const signature = createHmac("sha256", secret)
     .update(`${header}.${payload}`)
     .digest("base64url");

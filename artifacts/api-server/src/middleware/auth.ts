@@ -12,6 +12,7 @@ import {
   canManageModuleSection,
   canManageTaskWorkspace as canManageTaskWorkspaceFromModules,
 } from "./moduleAccess";
+import { resolveUserRbacPermissions } from "../services/rbacService";
 
 export const PRIVILEGED_ROLES = ["SUPER_ADMIN"] as const;
 
@@ -131,7 +132,18 @@ export type Permission =
   | "clients.edit"
   | "clients.delete"
   | "clients.view"
-  | "reports.view";
+  | "reports.view"
+  | "approvals.view"
+  | "approvals.approve"
+  | "approvals.reject"
+  | "approvals.manage"
+  | "ideation.view"
+  | "ideation.create"
+  | "ideation.edit"
+  | "ideation.approve"
+  | "publishing.view"
+  | "publishing.publish"
+  | "publishing.manage";
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ADMIN: [
@@ -233,6 +245,7 @@ export const requireAuth = asyncHandler(async (req: Request, res: Response, next
       isActive: usersTable.isActive,
       systemRole: usersTable.systemRole,
       role: usersTable.role,
+      tokenVersion: usersTable.tokenVersion,
     })
     .from(usersTable)
     .where(eq(usersTable.id, userId));
@@ -243,6 +256,10 @@ export const requireAuth = asyncHandler(async (req: Request, res: Response, next
 
   if (!user.isActive) {
     return res.status(401).json({ error: "Your account is inactive or pending approval." });
+  }
+
+  if (typeof payload.tv === "number" && payload.tv !== user.tokenVersion) {
+    return res.status(401).json({ error: "Session expired due to permission update. Please sign in again." });
   }
 
   (req as Request & { userId: string }).userId = userId;
@@ -325,6 +342,31 @@ function authorizePermissions(
     if (isManager) {
       for (const p of MANAGER_DEFAULT_PERMISSIONS) {
         effectivePermissions.add(p);
+      }
+      effectivePermissions.add("approvals.view");
+      effectivePermissions.add("approvals.approve");
+      effectivePermissions.add("approvals.reject");
+    }
+
+    // Merge normalized DB RBAC permissions (multi-role + user overrides)
+    if (!isSuperAdmin) {
+      try {
+        const rbac = await resolveUserRbacPermissions(userId);
+        for (const p of rbac.granted) effectivePermissions.add(p);
+        for (const p of rbac.denied) effectivePermissions.delete(p);
+        (req as any).userPermissionScopes = rbac.scopes;
+        (req as any).userRbacRoles = rbac.roleNames;
+      } catch {
+        // Non-blocking if RBAC tables are not yet populated in a minimal unit test
+      }
+    } else {
+      // SUPER_ADMIN always holds all approval/ideation/publishing permissions
+      for (const extra of [
+        "approvals.view", "approvals.approve", "approvals.reject", "approvals.manage",
+        "ideation.view", "ideation.create", "ideation.edit", "ideation.approve",
+        "publishing.view", "publishing.publish", "publishing.manage",
+      ]) {
+        effectivePermissions.add(extra);
       }
     }
 

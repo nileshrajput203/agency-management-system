@@ -57,6 +57,7 @@ const MODULE_PERMISSIONS: Record<string, string[]> = {
   leaves: ["leave.view", "leave.apply", "leave.approve"],
   reports: ["reports.view"],
   team: ["users.view", "users.manage"],
+  approvals: ["approvals.view", "approvals.approve", "approvals.reject", "approvals.manage"],
   settings: ["settings.view", "settings.update"],
   attachments: ["attachments.view", "attachments.upload"],
 };
@@ -71,6 +72,7 @@ const DEFAULT_EMPLOYEE_PERMISSIONS = [
   "leave.view",
   "leave.apply",
   "reports.view",
+  "approvals.view",
 ];
 
 export function parseConfiguredModules(value: unknown): string[] {

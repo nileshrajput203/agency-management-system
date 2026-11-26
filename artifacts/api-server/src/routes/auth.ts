@@ -42,6 +42,7 @@ router.post("/auth/login", asyncHandler(async (req, res) => {
       allowedModules: usersTable.allowedModules,
       isActive: usersTable.isActive,
       password: usersTable.password,
+      tokenVersion: usersTable.tokenVersion,
     })
     .from(usersTable)
     .where(ilike(usersTable.email, cleanEmail));
@@ -78,7 +79,7 @@ router.post("/auth/login", asyncHandler(async (req, res) => {
     );
   }
 
-  const token = signToken(user.id);
+  const token = signToken(user.id, user.tokenVersion);
   const refreshToken = signRefreshToken(user.id);
 
   authLogger.info({ userId: user.id, email: user.email, role: user.role }, "Login success");

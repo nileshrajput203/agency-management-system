@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { usersTable, auditLogsTable } from "@workspace/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, sql } from "drizzle-orm";
 import { hash } from "bcryptjs";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
@@ -182,6 +182,21 @@ router.patch("/:id", requirePermission("users.manage"), asyncHandler(async (req,
   if (body.portalMode !== undefined) updateData.portalMode = body.portalMode;
   if (body.viewAllClients !== undefined) updateData.viewAllClients = Boolean(body.viewAllClients);
 
+  const accessChanged =
+    body.isActive !== undefined ||
+    body.systemRole !== undefined ||
+    body.isDelegatedAdmin !== undefined ||
+    body.portalMode !== undefined ||
+    body.viewAllClients !== undefined ||
+    body.allowedModules !== undefined;
+
+  if (accessChanged && targetId === currentUserId) {
+    throw createError("Forbidden: Users cannot modify their own roles or permissions", 403);
+  }
+  if (accessChanged) {
+    updateData.tokenVersion = sql`${usersTable.tokenVersion} + 1`;
+  }
+
   const [row] = await db
     .update(usersTable)
     .set(updateData)
@@ -198,13 +213,6 @@ router.patch("/:id", requirePermission("users.manage"), asyncHandler(async (req,
   const newMods: string[] = Array.isArray(updateData.allowedModules) ? (updateData.allowedModules as string[]) : oldMods;
   const addedMods = newMods.filter(m => !oldMods.includes(m));
   const removedMods = oldMods.filter(m => !newMods.includes(m));
-  const accessChanged =
-    body.isActive !== undefined ||
-    body.systemRole !== undefined ||
-    body.isDelegatedAdmin !== undefined ||
-    body.portalMode !== undefined ||
-    body.viewAllClients !== undefined ||
-    body.allowedModules !== undefined;
 
   if (accessChanged) {
     const isRevocation = body.isDelegatedAdmin === false && oldUser.isDelegatedAdmin === true;

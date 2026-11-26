@@ -121,11 +121,24 @@ router.post("/leaves/:id/approve", requirePermission("leave.approve"), asyncHand
     throw createError("Invalid leave request ID format", 400);
   }
   const userId = (req as any).userId;
+  const [existing] = await db
+    .select()
+    .from(leaveRequests)
+    .where(eq(leaveRequests.id, (req.params.id as string)))
+    .limit(1);
+  if (!existing) throw createError("Not found", 404);
+  if (existing.userId === userId) {
+    throw createError("Forbidden: You cannot approve your own leave request", 403);
+  }
+  if (existing.status !== "PENDING") {
+    throw createError(`Leave request has already been ${existing.status.toLowerCase()}`, 409);
+  }
+
   const [updated] = await db.update(leaveRequests)
     .set({ status: "APPROVED", reviewedBy: userId })
-    .where(eq(leaveRequests.id, (req.params.id as string)))
+    .where(and(eq(leaveRequests.id, (req.params.id as string)), eq(leaveRequests.status, "PENDING")))
     .returning();
-  if (!updated) throw createError("Not found", 404);
+  if (!updated) throw createError("Leave request was already processed", 409);
 
   const allDays = getDateRange(updated.startDate, updated.endDate);
   
@@ -244,11 +257,24 @@ router.post("/leaves/:id/reject", requirePermission("leave.approve"), asyncHandl
     throw createError("Invalid leave request ID format", 400);
   }
   const userId = (req as any).userId;
+  const [existing] = await db
+    .select()
+    .from(leaveRequests)
+    .where(eq(leaveRequests.id, (req.params.id as string)))
+    .limit(1);
+  if (!existing) throw createError("Not found", 404);
+  if (existing.userId === userId) {
+    throw createError("Forbidden: You cannot reject your own leave request", 403);
+  }
+  if (existing.status !== "PENDING") {
+    throw createError(`Leave request has already been ${existing.status.toLowerCase()}`, 409);
+  }
+
   const [updated] = await db.update(leaveRequests)
     .set({ status: "REJECTED", reviewedBy: userId })
-    .where(eq(leaveRequests.id, (req.params.id as string)))
+    .where(and(eq(leaveRequests.id, (req.params.id as string)), eq(leaveRequests.status, "PENDING")))
     .returning();
-  if (!updated) throw createError("Not found", 404);
+  if (!updated) throw createError("Leave request was already processed", 409);
 
   // Notify employee
   try {

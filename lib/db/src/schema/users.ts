@@ -1,4 +1,4 @@
-import { pgTable, text, boolean, timestamp, jsonb, real, index } from "drizzle-orm/pg-core";
+import { pgTable, text, boolean, timestamp, jsonb, real, integer, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -21,6 +21,9 @@ export const usersTable = pgTable("users", {
   bankIfsc: text("bank_ifsc"),
   panNumber: text("pan_number"),
   designation: text("designation"),
+  tokenVersion: integer("token_version").notNull().default(1),
+  managerId: text("manager_id"),
+  capacityHoursPerWeek: real("capacity_hours_per_week").default(40),
   
   // Audit fields
   createdAt: timestamp("created_at").defaultNow().notNull(),
