@@ -13,7 +13,7 @@ import {
 import {
   LayoutDashboard, Users, TrendingUp, FolderKanban, CheckSquare,
   Calendar, Receipt, FileText, ShoppingCart, ClipboardList, Clock, Umbrella,
-  UserCog, Settings, Sun, Moon, LogOut, ChevronRight, Briefcase, Flame, Sheet, CalendarDays, BarChart3, Wallet, Search, ShieldCheck,
+  UserCog, Settings, Sun, Moon, LogOut, ChevronRight, Briefcase, Flame, Sheet, CalendarDays, BarChart3, Wallet, Search, ShieldCheck, Lightbulb,
 } from "lucide-react";
 import { NotificationsPopover } from "@/components/common/NotificationsPopover";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
@@ -48,6 +48,7 @@ const navGroups: NavGroup[] = [
       { label: "Projects", href: "/projects", icon: <FolderKanban className="h-4 w-4" /> },
       { label: "Tasks", href: "/tasks", icon: <CheckSquare className="h-4 w-4" /> },
       { label: "Meetings", href: "/meetings", icon: <CalendarDays className="h-4 w-4 text-blue-500" /> },
+      { label: "Content Ideation", href: "/ideation", icon: <Lightbulb className="h-4 w-4 text-amber-500" /> },
       { label: "Content Calendar", href: "/content", icon: <Calendar className="h-4 w-4" /> },
       ...(ENABLE_HAWAN_HUB ? [{ label: "Hawan Hub", href: "/hawan", icon: <Flame className="h-4 w-4 text-orange-500" /> }] : []),
     ],

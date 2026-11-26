@@ -13,7 +13,7 @@ import {
 import {
   LayoutDashboard, Users, TrendingUp, FolderKanban, CheckSquare,
   Calendar, Clock, Umbrella, Bell, User, Sun, Moon, LogOut, ChevronRight, CalendarDays, FileCheck, BarChart3,
-  Receipt, FileText, ShoppingCart, Wallet, ClipboardList, Sheet, UserCog, Settings,
+  Receipt, FileText, ShoppingCart, Wallet, ClipboardList, Sheet, UserCog, Settings, Lightbulb,
 } from "lucide-react";
 import { NotificationsPopover } from "@/components/common/NotificationsPopover";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
@@ -55,6 +55,7 @@ const ALL_EMPLOYEE_NAV_GROUPS: NavGroupDef[] = [
       { label: "My Projects",       href: "/employee/projects",         icon: <FolderKanban className="h-4 w-4" />,                         modules: ["projects"] },
       { label: "My Tasks",          href: "/employee/tasks",            icon: <CheckSquare className="h-4 w-4" />,                          modules: ["tasks"] },
       { label: "Meetings",          href: "/employee/meetings",         icon: <CalendarDays className="h-4 w-4 text-blue-500" />,           modules: ["meetings", "time"] },
+      { label: "Content Ideation",  href: "/ideation",                  icon: <Lightbulb className="h-4 w-4 text-amber-500" />,          modules: ["ideation", "content"] },
       { label: "Content Calendar",  href: "/employee/content-calendar", icon: <Calendar className="h-4 w-4" />,                            modules: ["content"] },
     ],
   },

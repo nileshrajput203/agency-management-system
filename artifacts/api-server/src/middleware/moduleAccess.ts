@@ -38,7 +38,8 @@ const MODULE_PERMISSIONS: Record<string, string[]> = {
   tasks: ["tasks.view", "tasks.create", "tasks.edit", "tasks.delete"],
   meetings: ["meetings.view", "meetings.create", "meetings.edit", "meetings.delete"],
   time: ["time.view", "time.log"],
-  content: ["content.view", "content.create", "content.edit", "content.delete"],
+  content: ["content.view", "content.create", "content.edit", "content.delete", "ideation.view", "ideation.create", "ideation.edit", "clients.view"],
+  ideation: ["ideation.view", "ideation.create", "ideation.edit", "ideation.approve", "clients.view"],
   finance: [
     "invoices.view", "invoices.create", "invoices.edit", "invoices.delete",
     "quotations.view", "quotations.create", "quotations.edit", "quotations.delete",
