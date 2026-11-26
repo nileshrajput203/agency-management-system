@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { tasksTable, projectsTable, subprojectsTable, usersTable, contentPostsTable, fileAttachmentsTable, taskDependenciesTable, taskChecklistsTable } from "@workspace/db/schema";
+import { tasksTable, projectsTable, subprojectsTable, usersTable, contentPostsTable, fileAttachmentsTable, taskDependenciesTable, taskChecklistsTable, taskEventsTable } from "@workspace/db/schema";
 import { and, eq, or, sql, desc, asc, isNull, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { asyncHandler } from "../lib/asyncHandler";
@@ -21,6 +21,44 @@ const requesterTable = alias(usersTable, "requester_users");
 const approvedByTable = alias(usersTable, "approved_by_users");
 
 const router = Router();
+
+const DONE_TASK_STATUSES = new Set(["DONE", "COMPLETED"]);
+
+async function recordTaskEvent(params: {
+  taskId: string;
+  eventType: string;
+  actorId?: string | null;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  fromAssigneeId?: string | null;
+  toAssigneeId?: string | null;
+  completedBy?: string | null;
+  metadata?: Record<string, any>;
+}) {
+  try {
+    let actorName: string | null = null;
+    if (params.actorId) {
+      const [u] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, params.actorId));
+      actorName = u?.name || null;
+    }
+    await db.insert(taskEventsTable).values({
+      id: crypto.randomUUID(),
+      taskId: params.taskId,
+      eventType: params.eventType,
+      actorId: params.actorId || null,
+      actorName,
+      fromStatus: params.fromStatus ?? null,
+      toStatus: params.toStatus ?? null,
+      fromAssigneeId: params.fromAssigneeId ?? null,
+      toAssigneeId: params.toAssigneeId ?? null,
+      completedBy: params.completedBy ?? null,
+      metadata: params.metadata || {},
+      occurredAt: new Date(),
+    });
+  } catch (err) {
+    logger.warn({ err, taskId: params.taskId, eventType: params.eventType }, "Failed to record task event");
+  }
+}
 
 function checkIsPrivileged(req: any): boolean {
   const requesterSystemRole = req.userSystemRole;
@@ -216,6 +254,23 @@ router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res
     nextStatus: row.status,
     approvalDecision: row.approvalStatus,
   }, "[Task Workflow] Task created");
+
+  await recordTaskEvent({
+    taskId: row.id,
+    eventType: "CREATED",
+    actorId: requesterId,
+    toStatus: row.status,
+    toAssigneeId: row.assigneeId,
+    completedBy: DONE_TASK_STATUSES.has(String(row.status || "")) ? requesterId : null,
+  });
+  if (row.assigneeId) {
+    await recordTaskEvent({
+      taskId: row.id,
+      eventType: "ASSIGNED",
+      actorId: requesterId,
+      toAssigneeId: row.assigneeId,
+    });
+  }
 
   // Send Notification
   try {
@@ -473,6 +528,48 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
     .where(eq(tasksTable.id, (req.params.id as string)))
     .returning();
   if (!row) throw createError("Not found", 404);
+
+  // Record immutable task_events for Daily Operations Reporting
+  if (task.status !== row.status) {
+    const wasDone = DONE_TASK_STATUSES.has(String(task.status || ""));
+    const isNowDone = DONE_TASK_STATUSES.has(String(row.status || ""));
+    let eventType = "STATUS_CHANGED";
+    if (!wasDone && isNowDone) eventType = "COMPLETED";
+    else if (wasDone && !isNowDone) eventType = "REOPENED";
+    else if (row.status === "BLOCKED") eventType = "BLOCKED";
+
+    await recordTaskEvent({
+      taskId: row.id,
+      eventType,
+      actorId: requesterId,
+      fromStatus: task.status,
+      toStatus: row.status,
+      completedBy: isNowDone ? requesterId : null,
+    });
+  }
+  if ((task.assigneeId || null) !== (row.assigneeId || null)) {
+    await recordTaskEvent({
+      taskId: row.id,
+      eventType: task.assigneeId ? "REASSIGNED" : "ASSIGNED",
+      actorId: requesterId,
+      fromAssigneeId: task.assigneeId,
+      toAssigneeId: row.assigneeId,
+      metadata: sanitized.reassignmentReason ? { reason: sanitized.reassignmentReason } : {},
+    });
+  }
+  if ((task.approvalStatus || null) !== (row.approvalStatus || null) && row.approvalStatus) {
+    await recordTaskEvent({
+      taskId: row.id,
+      eventType:
+        row.approvalStatus === "APPROVED"
+          ? "APPROVED"
+          : row.approvalStatus === "REJECTED"
+          ? "REJECTED"
+          : "APPROVAL_REQUESTED",
+      actorId: requesterId,
+      metadata: { approvalStatus: row.approvalStatus },
+    });
+  }
 
   // Bi-directional Auto-Sync with Content Studio
   try {

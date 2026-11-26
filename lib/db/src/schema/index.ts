@@ -34,6 +34,7 @@ export * from "./storedFiles";
 export * from "./approvals";
 export * from "./ideation";
 export * from "./deliveryTruth";
+export * from "./dailyOps";
 
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
@@ -57,6 +58,14 @@ export { rolesTable as roles, permissionsTable as permissions, rolePermissionsTa
 export { approvalRequestsTable as approvalRequests, workflowOutboxTable as workflowOutbox } from "./approvals";
 export { monthlyContentPlansTable as monthlyContentPlans, contentIdeasTable as contentIdeas, ideaReferencesTable as ideaReferences } from "./ideation";
 export { monthlyDeliverySnapshotsTable as monthlyDeliverySnapshots } from "./deliveryTruth";
+export {
+  taskEventsTable as taskEvents,
+  dailyOpsSettingsTable as dailyOpsSettings,
+  dailyOpsRecipientsTable as dailyOpsRecipients,
+  dailyOpsReportsTable as dailyOpsReports,
+  dailyOpsDeliveryLogsTable as dailyOpsDeliveryLogs,
+  schedulerLocksTable as schedulerLocks,
+} from "./dailyOps";
 export { paymentsTable as payments } from "./payments";
 export { employeesTable as employees } from "./employees";
 export { commentsTable as comments } from "./comments";

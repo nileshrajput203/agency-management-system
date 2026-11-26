@@ -39,6 +39,7 @@ import approvalsRouter from "./approvals";
 import ideationRouter from "./ideation";
 import deliveryTruthRouter from "./deliveryTruth";
 import workloadRouter from "./workload";
+import dailyOpsRouter from "./dailyOps";
 import { requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
@@ -87,5 +88,6 @@ router.use("/approvals", approvalsRouter);
 router.use("/ideation", ideationRouter);
 router.use("/delivery-truth", deliveryTruthRouter);
 router.use("/workload", workloadRouter);
+router.use("/daily-ops", dailyOpsRouter);
 
 export default router;

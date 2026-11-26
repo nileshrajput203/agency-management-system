@@ -26,6 +26,7 @@ if (!envLoaded && fs.existsSync("/.env")) {
 import app from "./app";
 import { logger } from "./lib/logger";
 import { bootstrapDatabase } from "./lib/bootstrap";
+import { startDailyOpsScheduler } from "./services/dailyOpsScheduler";
 
 const port = parseInt(initialPort || process.env["PORT"] || "3000", 10);
 
@@ -38,6 +39,11 @@ server.on("error", (err) => {
   process.exit(1);
 });
 
-bootstrapDatabase().catch((err) => {
-  logger.error({ err }, "Database bootstrap encountered an error, running server anyway...");
-});
+bootstrapDatabase()
+  .then(() => {
+    startDailyOpsScheduler();
+  })
+  .catch((err) => {
+    logger.error({ err }, "Database bootstrap encountered an error, running server anyway...");
+    startDailyOpsScheduler();
+  });
