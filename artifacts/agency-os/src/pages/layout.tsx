@@ -38,6 +38,7 @@ const navGroups: NavGroup[] = [
     label: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+      { label: "Delivery Truth", href: "/delivery-truth", icon: <ShieldCheck className="h-4 w-4 text-emerald-500" /> },
     ],
   },
   {

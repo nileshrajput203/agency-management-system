@@ -33,6 +33,7 @@ export * from "./milestones";
 export * from "./storedFiles";
 export * from "./approvals";
 export * from "./ideation";
+export * from "./deliveryTruth";
 
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
@@ -55,6 +56,7 @@ export { vendorsTable as vendors } from "./vendors";
 export { rolesTable as roles, permissionsTable as permissions, rolePermissionsTable as rolePermissions, userRolesTable as userRoles, userPermissionOverridesTable as userPermissionOverrides } from "./rbac";
 export { approvalRequestsTable as approvalRequests, workflowOutboxTable as workflowOutbox } from "./approvals";
 export { monthlyContentPlansTable as monthlyContentPlans, contentIdeasTable as contentIdeas, ideaReferencesTable as ideaReferences } from "./ideation";
+export { monthlyDeliverySnapshotsTable as monthlyDeliverySnapshots } from "./deliveryTruth";
 export { paymentsTable as payments } from "./payments";
 export { employeesTable as employees } from "./employees";
 export { commentsTable as comments } from "./comments";

@@ -37,6 +37,7 @@ import shootsRouter from "./shoots";
 import payrollRouter from "./payroll";
 import approvalsRouter from "./approvals";
 import ideationRouter from "./ideation";
+import deliveryTruthRouter from "./deliveryTruth";
 import { requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
@@ -83,5 +84,6 @@ router.use("/shoots", shootsRouter);
 router.use("/payroll", payrollRouter);
 router.use("/approvals", approvalsRouter);
 router.use("/ideation", ideationRouter);
+router.use("/delivery-truth", deliveryTruthRouter);
 
 export default router;
