@@ -22,6 +22,7 @@ import {
   STATUS_CONFIG, FORMAT_OPTIONS, PLATFORM_OPTIONS, parseClientRevision,
   PanelState, PostRecord, getTodayDateString, triggerFileDownload, isNeedsRevision,
 } from "./content-constants";
+import { DeliveryLifecyclePanel } from "./DeliveryLifecyclePanel";
 
 interface ContentPostDrawerProps {
   panel: PanelState;
@@ -767,6 +768,11 @@ export function ContentPostDrawer({
                 )}
               </div>
             </div>
+          )}
+
+          {/* Phase 3: Delivery Truth, Creative Versioning, Final Upload & Publication Proof */}
+          {panel.mode === "edit" && activePost && (
+            <DeliveryLifecyclePanel post={activePost} />
           )}
 
           {/* Comments */}

@@ -3,17 +3,21 @@ import crypto from "crypto";
 import { db } from "@workspace/db";
 import {
   contentPostsTable,
+  creativeVersionsTable,
+  creativeFileCommentsTable,
   clientsTable,
   clientCalendarSharesTable,
   tasksTable,
   projectsTable,
   usersTable,
+  activityLogsTable,
+  workflowOutboxTable,
 } from "@workspace/db/schema";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { sanitizeAndValidate, isValidUUID, isPastDate } from "../lib/validation";
-import { requirePermission } from "../middleware/auth";
+import { requirePermission, requireAnyPermission } from "../middleware/auth";
 import { logger } from "../lib/logger";
 import { NotificationService } from "../services/notificationService";
 
@@ -1270,6 +1274,267 @@ router.delete("/shares/:id", requirePermission("content.delete"), asyncHandler(a
   const id = req.params.id as string;
   await db.delete(clientCalendarSharesTable).where(eq(clientCalendarSharesTable.id, id));
   return res.status(204).send();
+}));
+
+// ─── Phase 3: Creative Versioning, Final Upload, Publishing & Verification ───
+
+router.get("/:id/versions", requirePermission("content.view"), asyncHandler(async (req, res) => {
+  const postId = req.params.id as string;
+  if (!isValidUUID(postId)) throw createError("Invalid content ID format", 400);
+
+  const [versions, comments, users] = await Promise.all([
+    db
+      .select()
+      .from(creativeVersionsTable)
+      .where(eq(creativeVersionsTable.contentPostId, postId))
+      .orderBy(desc(creativeVersionsTable.versionNumber)),
+    db
+      .select()
+      .from(creativeFileCommentsTable)
+      .where(eq(creativeFileCommentsTable.contentPostId, postId))
+      .orderBy(desc(creativeFileCommentsTable.createdAt)),
+    db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable),
+  ]);
+
+  const userMap = new Map(users.map((u) => [u.id, u.name]));
+  const commentsByVersion = new Map<string, any[]>();
+  for (const c of comments) {
+    const arr = commentsByVersion.get(c.versionId) ?? [];
+    arr.push({ ...c, userName: c.userId ? (userMap.get(c.userId) ?? "Team Member") : "Guest" });
+    commentsByVersion.set(c.versionId, arr);
+  }
+
+  return res.json(
+    versions.map((v) => ({
+      ...v,
+      uploadedByName: v.uploadedBy ? (userMap.get(v.uploadedBy) ?? "Unknown") : "Unknown",
+      comments: commentsByVersion.get(v.id) ?? [],
+    })),
+  );
+}));
+
+router.post("/:id/versions", requirePermission("content.edit"), asyncHandler(async (req, res) => {
+  const postId = req.params.id as string;
+  if (!isValidUUID(postId)) throw createError("Invalid content ID format", 400);
+
+  const actorId = (req as any).userId;
+  const { fileUrl, fileName, fileType, stage, thumbnailUrl, sourceFileUrl, note } = req.body ?? {};
+  if (!fileUrl || !String(fileUrl).trim()) {
+    throw createError("fileUrl is required to upload a creative version", 400);
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [post] = await tx
+      .select()
+      .from(contentPostsTable)
+      .where(eq(contentPostsTable.id, postId))
+      .limit(1);
+    if (!post) throw createError("Content post not found", 404);
+
+    const existingVersions = await tx
+      .select({ versionNumber: creativeVersionsTable.versionNumber })
+      .from(creativeVersionsTable)
+      .where(eq(creativeVersionsTable.contentPostId, postId));
+    const nextVersionNo = existingVersions.length > 0
+      ? Math.max(...existingVersions.map((v) => v.versionNumber)) + 1
+      : 1;
+
+    const wasApproved =
+      post.internalApprovalStatus === "APPROVED" ||
+      post.approvalStatus === "APPROVED" ||
+      post.clientApprovalStatus === "APPROVED";
+
+    if (wasApproved) {
+      await tx
+        .update(creativeVersionsTable)
+        .set({
+          isInvalidated: true,
+          approvalStatus: "INVALIDATED",
+          invalidatedReason: `Superseded by new creative version V${nextVersionNo}`,
+        })
+        .where(eq(creativeVersionsTable.contentPostId, postId));
+    }
+
+    const [created] = await tx
+      .insert(creativeVersionsTable)
+      .values({
+        contentPostId: postId,
+        versionNumber: nextVersionNo,
+        stage: stage || "DRAFT",
+        fileUrl: String(fileUrl).trim(),
+        fileName: fileName || null,
+        fileType: fileType || null,
+        thumbnailUrl: thumbnailUrl || null,
+        sourceFileUrl: sourceFileUrl || null,
+        uploadedBy: actorId,
+        note: note || null,
+        approvalStatus: "PENDING",
+      })
+      .returning();
+
+    const postUpdates: Record<string, unknown> = {
+      assetsLink: String(fileUrl).trim(),
+      version: sql`${contentPostsTable.version} + 1`,
+    };
+    if (wasApproved) {
+      postUpdates.internalApprovalStatus = "PENDING";
+      postUpdates.approvalStatus = "PENDING";
+      if (post.clientApprovalStatus === "APPROVED") {
+        postUpdates.clientApprovalStatus = "PENDING";
+      }
+      postUpdates.finalUploadStatus = "PENDING";
+      postUpdates.status = "IN_REVIEW";
+    }
+
+    const [updatedPost] = await tx
+      .update(contentPostsTable)
+      .set(postUpdates)
+      .where(eq(contentPostsTable.id, postId))
+      .returning();
+
+    await tx.insert(workflowOutboxTable).values({
+      eventType: wasApproved ? "CREATIVE_VERSION_INVALIDATED_APPROVAL" : "CREATIVE_VERSION_UPLOADED",
+      entityType: "CONTENT",
+      entityId: postId,
+      payload: { versionId: created.id, versionNumber: nextVersionNo, wasApproved, uploadedBy: actorId },
+      idempotencyKey: `creative_ver:${postId}:v${nextVersionNo}`,
+    });
+
+    return { version: created, post: updatedPost, approvalInvalidated: wasApproved };
+  });
+
+  return res.status(201).json(result);
+}));
+
+router.post("/:id/versions/:versionId/comments", requirePermission("content.view"), asyncHandler(async (req, res) => {
+  const postId = req.params.id as string;
+  const versionId = req.params.versionId as string;
+  if (!isValidUUID(postId) || !isValidUUID(versionId)) {
+    throw createError("Invalid content or version ID format", 400);
+  }
+  const { comment, timestampSec, coordX, coordY } = req.body ?? {};
+  if (!comment || !String(comment).trim()) throw createError("Comment text is required", 400);
+
+  const [created] = await db
+    .insert(creativeFileCommentsTable)
+    .values({
+      contentPostId: postId,
+      versionId,
+      userId: (req as any).userId,
+      comment: String(comment).trim(),
+      timestampSec: typeof timestampSec === "number" ? timestampSec : null,
+      coordX: typeof coordX === "number" ? coordX : null,
+      coordY: typeof coordY === "number" ? coordY : null,
+    })
+    .returning();
+
+  return res.status(201).json(created);
+}));
+
+router.post("/:id/final-upload", requireAnyPermission("content.edit", "publishing.publish", "publishing.manage"), asyncHandler(async (req, res) => {
+  const postId = req.params.id as string;
+  if (!isValidUUID(postId)) throw createError("Invalid content ID format", 400);
+
+  const actorId = (req as any).userId;
+  const { finalFileName, finalFileType, finalFileVersion, finalStorageLocation } = req.body ?? {};
+  const missing: string[] = [];
+  if (!finalFileName?.trim()) missing.push("finalFileName");
+  if (!finalFileType?.trim()) missing.push("finalFileType");
+  if (!finalFileVersion?.trim()) missing.push("finalFileVersion");
+  if (!finalStorageLocation?.trim()) missing.push("finalStorageLocation");
+  if (missing.length > 0) {
+    throw createError(`Final asset upload requires: ${missing.join(", ")}`, 400);
+  }
+
+  const [updated] = await db
+    .update(contentPostsTable)
+    .set({
+      finalUploadStatus: "UPLOADED",
+      finalFileName: String(finalFileName).trim(),
+      finalFileType: String(finalFileType).trim(),
+      finalFileVersion: String(finalFileVersion).trim(),
+      finalStorageLocation: String(finalStorageLocation).trim(),
+      finalUploadedBy: actorId,
+      finalUploadedAt: new Date(),
+      assetsLink: String(finalStorageLocation).trim(),
+      version: sql`${contentPostsTable.version} + 1`,
+    })
+    .where(eq(contentPostsTable.id, postId))
+    .returning();
+
+  if (!updated) throw createError("Content post not found", 404);
+  return res.json(updated);
+}));
+
+router.post("/:id/publish", requireAnyPermission("publishing.publish", "publishing.manage", "content.edit"), asyncHandler(async (req, res) => {
+  const postId = req.params.id as string;
+  if (!isValidUUID(postId)) throw createError("Invalid content ID format", 400);
+
+  const actorId = (req as any).userId;
+  const { publishedPlatform, publishedAccount, publishedUrl, platformPostId, publicationProofUrl, publishedAt } = req.body ?? {};
+
+  const [post] = await db.select().from(contentPostsTable).where(eq(contentPostsTable.id, postId)).limit(1);
+  if (!post) throw createError("Content post not found", 404);
+
+  if (post.finalUploadStatus !== "UPLOADED") {
+    throw createError("Cannot publish: final asset has not been uploaded yet", 400);
+  }
+
+  const missing: string[] = [];
+  if (!publishedPlatform?.trim()) missing.push("publishedPlatform");
+  if (!publishedAccount?.trim()) missing.push("publishedAccount");
+  if (!publishedUrl?.trim() && !platformPostId?.trim()) missing.push("publishedUrl or platformPostId");
+  if (!publicationProofUrl?.trim()) missing.push("publicationProofUrl (screenshot or evidence)");
+  if (missing.length > 0) {
+    throw createError(`Cannot mark published — missing required evidence: ${missing.join(", ")}`, 400);
+  }
+
+  const [updated] = await db
+    .update(contentPostsTable)
+    .set({
+      publishingStatus: "PUBLISHED",
+      publishedPlatform: String(publishedPlatform).trim(),
+      publishedAccount: String(publishedAccount).trim(),
+      publishedUrl: publishedUrl ? String(publishedUrl).trim() : null,
+      platformPostId: platformPostId ? String(platformPostId).trim() : null,
+      publicationProofUrl: String(publicationProofUrl).trim(),
+      publishedBy: actorId,
+      publishedAt: publishedAt ? new Date(publishedAt) : new Date(),
+      // Distinguish employee-reported publication from verified publication
+      verificationStatus: "EMPLOYEE_REPORTED",
+      status: "PUBLISHED",
+      version: sql`${contentPostsTable.version} + 1`,
+    })
+    .where(eq(contentPostsTable.id, postId))
+    .returning();
+
+  return res.json(updated);
+}));
+
+router.post("/:id/verify-publication", requireAnyPermission("content.edit", "publishing.manage", "approvals.approve"), asyncHandler(async (req, res) => {
+  const postId = req.params.id as string;
+  if (!isValidUUID(postId)) throw createError("Invalid content ID format", 400);
+
+  const actorId = (req as any).userId;
+  const [post] = await db.select().from(contentPostsTable).where(eq(contentPostsTable.id, postId)).limit(1);
+  if (!post) throw createError("Content post not found", 404);
+  if (post.publishingStatus !== "PUBLISHED" || (!post.publishedUrl && !post.platformPostId)) {
+    throw createError("Cannot verify: post is not published with a live URL/identifier", 400);
+  }
+
+  const [updated] = await db
+    .update(contentPostsTable)
+    .set({
+      verificationStatus: "SYSTEM_VERIFIED",
+      verifiedBy: actorId,
+      verifiedAt: new Date(),
+      status: "COMPLETED",
+      version: sql`${contentPostsTable.version} + 1`,
+    })
+    .where(eq(contentPostsTable.id, postId))
+    .returning();
+
+  return res.json(updated);
 }));
 
 export default router;
