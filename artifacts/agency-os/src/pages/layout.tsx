@@ -48,6 +48,7 @@ const navGroups: NavGroup[] = [
       { label: "Sales Funnel", href: "/sales", icon: <TrendingUp className="h-4 w-4" /> },
       { label: "Projects", href: "/projects", icon: <FolderKanban className="h-4 w-4" /> },
       { label: "Tasks", href: "/tasks", icon: <CheckSquare className="h-4 w-4" /> },
+      { label: "Team Workload", href: "/workload", icon: <Users className="h-4 w-4 text-sky-500" /> },
       { label: "Meetings", href: "/meetings", icon: <CalendarDays className="h-4 w-4 text-blue-500" /> },
       { label: "Content Ideation", href: "/ideation", icon: <Lightbulb className="h-4 w-4 text-amber-500" /> },
       { label: "Content Calendar", href: "/content", icon: <Calendar className="h-4 w-4" /> },

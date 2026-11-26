@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, index, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, index, jsonb, real, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { projectsTable, subprojectsTable } from "./projects";
@@ -35,6 +35,14 @@ export const tasksTable = pgTable("tasks", {
   managerApprovedBy: text("manager_approved_by").references(() => usersTable.id, { onDelete: "set null" }),
   managerApprovedAt: timestamp("manager_approved_at"),
 
+  // Phase 5: Workload, Reviewer & Recurrence
+  reviewerId: text("reviewer_id").references(() => usersTable.id, { onDelete: "set null" }),
+  estimatedHours: real("estimated_hours").default(0),
+  actualHours: real("actual_hours").default(0),
+  reassignmentReason: text("reassignment_reason"),
+  isRecurring: text("is_recurring").default("false"),
+  recurrenceRule: text("recurrence_rule"),
+
   // Audit fields
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -53,3 +61,32 @@ export const tasksTable = pgTable("tasks", {
 export const insertTaskSchema = createInsertSchema(tasksTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertTask = z.infer<typeof insertTaskSchema>;
 export type Task = typeof tasksTable.$inferSelect;
+
+export const taskDependenciesTable = pgTable("task_dependencies", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  taskId: text("task_id").notNull().references(() => tasksTable.id, { onDelete: "cascade" }),
+  dependsOnTaskId: text("depends_on_task_id").notNull().references(() => tasksTable.id, { onDelete: "cascade" }),
+  overrideReason: text("override_reason"),
+  overriddenBy: text("overridden_by").references(() => usersTable.id, { onDelete: "set null" }),
+  overriddenAt: timestamp("overridden_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("task_deps_task_idx").on(table.taskId),
+  index("task_deps_predecessor_idx").on(table.dependsOnTaskId),
+]);
+
+export const taskChecklistsTable = pgTable("task_checklists", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  taskId: text("task_id").notNull().references(() => tasksTable.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  isCompleted: boolean("is_completed").notNull().default(false),
+  completedBy: text("completed_by").references(() => usersTable.id, { onDelete: "set null" }),
+  completedAt: timestamp("completed_at"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("task_checklists_task_idx").on(table.taskId),
+]);
+
+export type TaskDependency = typeof taskDependenciesTable.$inferSelect;
+export type TaskChecklistItem = typeof taskChecklistsTable.$inferSelect;

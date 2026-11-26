@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { tasksTable, projectsTable, subprojectsTable, usersTable, contentPostsTable, fileAttachmentsTable } from "@workspace/db/schema";
+import { tasksTable, projectsTable, subprojectsTable, usersTable, contentPostsTable, fileAttachmentsTable, taskDependenciesTable, taskChecklistsTable } from "@workspace/db/schema";
 import { and, eq, or, sql, desc, asc, isNull, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
-import { sanitizeAndValidate } from "../lib/validation";
+import { sanitizeAndValidate, isValidUUID } from "../lib/validation";
 import {
   requirePermission,
   isManagerRole,
@@ -440,6 +440,30 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
       if (!sanitized.assigneeId && !task.assigneeId) {
         sanitized.assigneeId = task.requestedBy || task.createdBy || requesterId;
       }
+    }
+  }
+
+  if (sanitized.status === "DONE" || sanitized.status === "COMPLETED") {
+    const deps = await db
+      .select({
+        id: taskDependenciesTable.id,
+        dependsOnTaskId: taskDependenciesTable.dependsOnTaskId,
+        overrideReason: taskDependenciesTable.overrideReason,
+        predStatus: tasksTable.status,
+        predTitle: tasksTable.title,
+      })
+      .from(taskDependenciesTable)
+      .innerJoin(tasksTable, eq(taskDependenciesTable.dependsOnTaskId, tasksTable.id))
+      .where(eq(taskDependenciesTable.taskId, task.id));
+
+    const blocking = deps.filter(
+      (d) => !["DONE", "COMPLETED"].includes(String(d.predStatus || "")) && !d.overrideReason,
+    );
+    if (blocking.length > 0) {
+      throw createError(
+        `Cannot complete task: mandatory predecessor task(s) incomplete (${blocking.map((b) => b.predTitle).join(", ")}). Authorized managers may override with a recorded reason.`,
+        400,
+      );
     }
   }
 
@@ -886,6 +910,130 @@ router.post("/notify-daily-summary", requirePermission("tasks.view"), asyncHandl
     totalOverdue: pendingOverdueTasks.length,
     todaysTasks,
   });
+}));
+
+// ─── Phase 5: Task Dependencies & Checklists ──────────────────────────────────
+
+router.get("/:id/dependencies", requirePermission("tasks.view"), asyncHandler(async (req, res) => {
+  const taskId = req.params.id as string;
+  if (!isValidUUID(taskId)) throw createError("Invalid task ID format", 400);
+
+  const rows = await db
+    .select({
+      id: taskDependenciesTable.id,
+      taskId: taskDependenciesTable.taskId,
+      dependsOnTaskId: taskDependenciesTable.dependsOnTaskId,
+      overrideReason: taskDependenciesTable.overrideReason,
+      overriddenBy: taskDependenciesTable.overriddenBy,
+      overriddenAt: taskDependenciesTable.overriddenAt,
+      predecessorTitle: tasksTable.title,
+      predecessorStatus: tasksTable.status,
+    })
+    .from(taskDependenciesTable)
+    .innerJoin(tasksTable, eq(taskDependenciesTable.dependsOnTaskId, tasksTable.id))
+    .where(eq(taskDependenciesTable.taskId, taskId));
+
+  return res.json(rows);
+}));
+
+router.post("/:id/dependencies", requirePermission("tasks.edit"), asyncHandler(async (req, res) => {
+  const taskId = req.params.id as string;
+  const { dependsOnTaskId } = req.body ?? {};
+  if (!isValidUUID(taskId) || !isValidUUID(String(dependsOnTaskId))) {
+    throw createError("Valid taskId and dependsOnTaskId are required", 400);
+  }
+  if (taskId === dependsOnTaskId) {
+    throw createError("A task cannot depend on itself", 400);
+  }
+
+  // Prevent circular dependencies via BFS from dependsOnTaskId
+  const allDeps = await db.select().from(taskDependenciesTable);
+  const visited = new Set<string>();
+  const queue = [String(dependsOnTaskId)];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr === taskId) {
+      throw createError("Circular dependency detected and rejected", 400);
+    }
+    if (visited.has(curr)) continue;
+    visited.add(curr);
+    for (const d of allDeps) {
+      if (d.taskId === curr) queue.push(d.dependsOnTaskId);
+    }
+  }
+
+  const [created] = await db
+    .insert(taskDependenciesTable)
+    .values({ taskId, dependsOnTaskId: String(dependsOnTaskId) })
+    .returning();
+  return res.status(201).json(created);
+}));
+
+router.post("/:id/dependencies/:depId/override", requirePermission("tasks.edit"), asyncHandler(async (req, res) => {
+  if (!checkIsPrivileged(req)) {
+    throw createError("Forbidden: Only authorized managers can override task dependencies", 403);
+  }
+  const depId = req.params.depId as string;
+  const reason = String(req.body?.reason || "").trim();
+  if (!isValidUUID(depId)) throw createError("Invalid dependency ID format", 400);
+  if (!reason) throw createError("A recorded override reason is required", 400);
+
+  const [updated] = await db
+    .update(taskDependenciesTable)
+    .set({
+      overrideReason: reason,
+      overriddenBy: (req as any).userId,
+      overriddenAt: new Date(),
+    })
+    .where(eq(taskDependenciesTable.id, depId))
+    .returning();
+  if (!updated) throw createError("Dependency not found", 404);
+  return res.json(updated);
+}));
+
+router.get("/:id/checklists", requirePermission("tasks.view"), asyncHandler(async (req, res) => {
+  const taskId = req.params.id as string;
+  if (!isValidUUID(taskId)) throw createError("Invalid task ID format", 400);
+  const items = await db
+    .select()
+    .from(taskChecklistsTable)
+    .where(eq(taskChecklistsTable.taskId, taskId))
+    .orderBy(asc(taskChecklistsTable.sortOrder), asc(taskChecklistsTable.createdAt));
+  return res.json(items);
+}));
+
+router.post("/:id/checklists", requirePermission("tasks.edit"), asyncHandler(async (req, res) => {
+  const taskId = req.params.id as string;
+  const title = String(req.body?.title || "").trim();
+  if (!isValidUUID(taskId) || !title) throw createError("Valid taskId and checklist title are required", 400);
+
+  const [created] = await db
+    .insert(taskChecklistsTable)
+    .values({
+      taskId,
+      title,
+      sortOrder: Number(req.body?.sortOrder) || 0,
+    })
+    .returning();
+  return res.status(201).json(created);
+}));
+
+router.patch("/:id/checklists/:itemId", requirePermission("tasks.edit"), asyncHandler(async (req, res) => {
+  const itemId = req.params.itemId as string;
+  if (!isValidUUID(itemId)) throw createError("Invalid checklist item ID", 400);
+  const isCompleted = Boolean(req.body?.isCompleted);
+
+  const [updated] = await db
+    .update(taskChecklistsTable)
+    .set({
+      isCompleted,
+      completedBy: isCompleted ? (req as any).userId : null,
+      completedAt: isCompleted ? new Date() : null,
+    })
+    .where(eq(taskChecklistsTable.id, itemId))
+    .returning();
+  if (!updated) throw createError("Checklist item not found", 404);
+  return res.json(updated);
 }));
 
 export default router;

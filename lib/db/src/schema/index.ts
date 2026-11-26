@@ -39,7 +39,7 @@ export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
 export { leadsTable as leads } from "./leads";
 export { projectsTable as projects, subprojectsTable as subprojects, projectRequestsTable as projectRequests } from "./projects";
-export { tasksTable as tasks } from "./tasks";
+export { tasksTable as tasks, taskDependenciesTable as taskDependencies, taskChecklistsTable as taskChecklists } from "./tasks";
 export { contentPostsTable as contentPosts, creativeVersionsTable as creativeVersions, creativeFileCommentsTable as creativeFileComments } from "./content";
 export { invoicesTable as invoices } from "./invoices";
 export { invoiceItemsTable as invoiceItems } from "./invoices";

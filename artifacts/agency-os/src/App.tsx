@@ -421,6 +421,7 @@ import ProposalSharePage from "@/pages/proposal-share";
 import ApprovalsPage from "@/pages/approvals";
 import IdeationPage from "@/pages/ideation";
 import DeliveryTruthPage from "@/pages/delivery-truth";
+import WorkloadPage from "@/pages/workload";
 
 // ─── Employee Portal imports ────────────────────────────────────
 import EmployeeLayout from "@/pages/employee/layout";
@@ -483,6 +484,7 @@ const ROUTE_MODULES: Record<string, string | string[] | null> = {
   "/approvals": null,
   "/ideation": ["ideation", "content"],
   "/delivery-truth": ["reports", "content", "projects"],
+  "/workload": ["tasks", "projects", "team"],
   "/settings": "settings",
 };
 
@@ -808,6 +810,15 @@ function AppRouter() {
           <ProtectedRoute>
             <DashboardLayout>
               <DeliveryTruthPage />
+            </DashboardLayout>
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/workload">
+        {() => (
+          <ProtectedRoute>
+            <DashboardLayout>
+              <WorkloadPage />
             </DashboardLayout>
           </ProtectedRoute>
         )}
