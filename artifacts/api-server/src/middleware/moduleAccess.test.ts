@@ -67,6 +67,16 @@ describe("module access policy", () => {
     expect(parseConfiguredModules('["tasks","finance"]')).toEqual(["tasks", "finance"]);
     expect(parseConfiguredModules("tasks, finance")).toEqual(["tasks", "finance"]);
   });
+
+  it("normalizes module aliases and grants finance submodule permissions consistently", () => {
+    expect(getModulePermissions(["purchase_orders"])).toContain("purchase_orders.view");
+    expect(getModulePermissions(["expenses"])).toContain("invoices.view");
+    expect(getModulePermissions(["vendors"])).toContain("purchase_orders.view");
+    expect(canManageModuleSection("EMPLOYEE", "purchase_orders", ["purchaseOrders"])).toBe(true);
+    expect(canManageModuleSection("EMPLOYEE", "leave", ["leaves"])).toBe(true);
+    expect(canManageModuleSection("EMPLOYEE", "expenses", ["finance"])).toBe(true);
+    expect(canManageModuleSection("EMPLOYEE", "finance", ["vendors"])).toBe(true);
+  });
 });
 
 describe("employee task ownership", () => {

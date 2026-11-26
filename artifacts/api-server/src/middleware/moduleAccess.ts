@@ -1,5 +1,36 @@
 export const DEFAULT_EMPLOYEE_MODULES = ["tasks", "attendance", "leaves", "reports"] as const;
 
+const MODULE_ALIASES: Record<string, string> = {
+  purchase_orders: "purchaseOrders",
+  leave: "leaves",
+  users: "team",
+  userManagement: "team",
+};
+
+const FINANCE_SUBMODULES = [
+  "invoices",
+  "quotations",
+  "proposals",
+  "purchaseOrders",
+  "expenses",
+  "vendors",
+  "excelReports",
+] as const;
+
+const ATTACHMENT_MODULES = new Set([
+  "clients",
+  "projects",
+  "tasks",
+  "content",
+  "finance",
+  ...FINANCE_SUBMODULES,
+]);
+
+export function normalizeModuleKey(module: string): string {
+  const trimmed = module.trim();
+  return MODULE_ALIASES[trimmed] ?? trimmed;
+}
+
 const MODULE_PERMISSIONS: Record<string, string[]> = {
   clients: ["clients.view", "clients.create", "clients.edit", "clients.delete"],
   sales: ["sales.view", "sales.create", "sales.edit", "sales.delete"],
@@ -19,14 +50,13 @@ const MODULE_PERMISSIONS: Record<string, string[]> = {
   quotations: ["quotations.view", "quotations.create", "quotations.edit", "quotations.delete", "clients.view"],
   proposals: ["proposals.view", "proposals.create", "proposals.edit", "proposals.delete", "clients.view"],
   purchaseOrders: ["purchase_orders.view", "purchase_orders.create", "purchase_orders.edit", "purchase_orders.delete", "clients.view"],
-  purchase_orders: ["purchase_orders.view", "purchase_orders.create", "purchase_orders.edit", "purchase_orders.delete", "clients.view"],
+  expenses: ["invoices.view", "invoices.edit", "invoices.delete", "clients.view"],
+  vendors: ["purchase_orders.view", "purchase_orders.create", "purchase_orders.edit", "purchase_orders.delete", "clients.view"],
+  excelReports: ["reports.view", "invoices.view", "clients.view"],
   attendance: ["attendance.view", "attendance.manage"],
   leaves: ["leave.view", "leave.apply", "leave.approve"],
-  leave: ["leave.view", "leave.apply", "leave.approve"],
   reports: ["reports.view"],
   team: ["users.view", "users.manage"],
-  users: ["users.view", "users.manage"],
-  userManagement: ["users.view", "users.manage"],
   settings: ["settings.view", "settings.update"],
   attachments: ["attachments.view", "attachments.upload"],
 };
@@ -61,6 +91,10 @@ export function parseConfiguredModules(value: unknown): string[] {
   return value.split(",").map((module) => module.trim()).filter(Boolean);
 }
 
+function getNormalizedModuleSet(value: unknown): Set<string> {
+  return new Set(parseConfiguredModules(value).map(normalizeModuleKey));
+}
+
 export function getEffectiveModules(value: unknown): string[] {
   const configured = parseConfiguredModules(value);
   const modules = new Set<string>(configured.length > 0 ? configured : [...DEFAULT_EMPLOYEE_MODULES]);
@@ -73,21 +107,20 @@ export function getEffectiveModules(value: unknown): string[] {
 
 export function getModulePermissions(value: unknown): string[] {
   const configured = parseConfiguredModules(value);
-  const permissions = new Set<string>();
+  const permissions = new Set<string>(DEFAULT_EMPLOYEE_PERMISSIONS);
+  let grantsAttachments = false;
 
-  // Every employee always has baseline permissions to view and update their own assigned tasks & attendance
-  for (const perm of DEFAULT_EMPLOYEE_PERMISSIONS) {
-    permissions.add(perm);
-  }
-
-  for (const module of configured) {
-    for (const permission of MODULE_PERMISSIONS[module] ?? []) {
+  for (const rawModule of configured) {
+    const canonical = normalizeModuleKey(rawModule);
+    for (const permission of MODULE_PERMISSIONS[canonical] ?? []) {
       permissions.add(permission);
     }
+    if (ATTACHMENT_MODULES.has(canonical)) {
+      grantsAttachments = true;
+    }
   }
-  if (configured.some((module) =>
-    ["clients", "projects", "tasks", "content", "finance", "invoices", "quotations", "purchaseOrders", "purchase_orders", "proposals"].includes(module)
-  )) {
+
+  if (grantsAttachments) {
     permissions.add("attachments.view");
     permissions.add("attachments.upload");
   }
@@ -95,7 +128,7 @@ export function getModulePermissions(value: unknown): string[] {
 }
 
 export function hasConfiguredModule(value: unknown, module: string): boolean {
-  return parseConfiguredModules(value).includes(module);
+  return getNormalizedModuleSet(value).has(normalizeModuleKey(module));
 }
 
 export function canManageModuleSection(
@@ -104,19 +137,16 @@ export function canManageModuleSection(
   configuredModules: unknown,
 ): boolean {
   if (systemRole === "SUPER_ADMIN") return true;
-  if (hasConfiguredModule(configuredModules, module)) return true;
-  if (module === "finance") {
-    return ["invoices", "quotations", "purchaseOrders", "purchase_orders", "proposals", "expenses"].some((m) =>
-      hasConfiguredModule(configuredModules, m)
-    );
+
+  const normalizedSet = getNormalizedModuleSet(configuredModules);
+  const target = normalizeModuleKey(module);
+  if (normalizedSet.has(target)) return true;
+
+  if (target === "finance") {
+    return FINANCE_SUBMODULES.some((sub) => normalizedSet.has(sub));
   }
-  if (module === "purchase_orders" || module === "purchaseOrders") {
-    return hasConfiguredModule(configuredModules, "purchaseOrders") ||
-      hasConfiguredModule(configuredModules, "purchase_orders") ||
-      hasConfiguredModule(configuredModules, "finance");
-  }
-  if (["invoices", "quotations", "proposals"].includes(module)) {
-    return hasConfiguredModule(configuredModules, module) || hasConfiguredModule(configuredModules, "finance");
+  if ((FINANCE_SUBMODULES as readonly string[]).includes(target)) {
+    return normalizedSet.has("finance");
   }
   return false;
 }
@@ -125,9 +155,7 @@ export function canManageTaskWorkspace(
   systemRole: string | null | undefined,
   configuredModules: unknown,
 ): boolean {
-  return (
-    systemRole === "SUPER_ADMIN" ||
-    (hasConfiguredModule(configuredModules, "projects") &&
-      hasConfiguredModule(configuredModules, "tasks"))
-  );
+  if (systemRole === "SUPER_ADMIN") return true;
+  const normalizedSet = getNormalizedModuleSet(configuredModules);
+  return normalizedSet.has("projects") && normalizedSet.has("tasks");
 }
