@@ -1108,7 +1108,26 @@ export default function ContentPage() {
                                 }}
                               />
                             )}
-                            <span className="truncate flex-1 min-w-0 font-medium leading-none">{p.title ?? p.caption?.slice(0, 20) ?? p.contentType}</span>
+                            <span
+                              className="truncate flex-1 min-w-0 font-medium leading-none"
+                              title={(() => {
+                                const base = p.title ?? p.caption?.slice(0, 20) ?? p.contentType ?? "";
+                                if (activeClientId) return base;
+                                const cName = (p as any).clientName || clients.find((c) => c.id === p.clientId)?.companyName;
+                                return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
+                                  ? `${base} (${cName})`
+                                  : base;
+                              })()}
+                            >
+                              {(() => {
+                                const base = p.title ?? p.caption?.slice(0, 20) ?? p.contentType ?? "";
+                                if (activeClientId) return base;
+                                const cName = (p as any).clientName || clients.find((c) => c.id === p.clientId)?.companyName;
+                                return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
+                                  ? `${base} (${cName})`
+                                  : base;
+                              })()}
+                            </span>
 
                             {/* Assignee Indicator: Only managers/admins can reassign */}
                             <div onClick={(e) => e.stopPropagation()} className="shrink-0 relative flex items-center">
@@ -1323,7 +1342,14 @@ export default function ContentPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap mb-1">
                           <span className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors truncate">
-                            {post.title || post.caption?.slice(0, 40) || "Untitled Post"}
+                            {(() => {
+                              const base = post.title || post.caption?.slice(0, 40) || "Untitled Post";
+                              if (activeClientId) return base;
+                              const cName = (post as any).clientName || postClient?.companyName;
+                              return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
+                                ? `${base} (${cName})`
+                                : base;
+                            })()}
                           </span>
                           <Badge variant="outline" className="text-[10px] capitalize px-1.5 py-0">
                             {post.contentType || "Post"}
