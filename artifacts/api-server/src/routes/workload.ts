@@ -65,6 +65,23 @@ router.get("/summary", requirePermission("tasks.view"), asyncHandler(async (_req
     };
   });
 
+  employees.sort((a, b) => {
+    const aHasWork = a.activeAssignments > 0 || a.actualHours > 0 ? 1 : 0;
+    const bHasWork = b.activeAssignments > 0 || b.actualHours > 0 ? 1 : 0;
+    if (bHasWork !== aHasWork) return bHasWork - aHasWork;
+
+    if (b.activeAssignments !== a.activeAssignments) return b.activeAssignments - a.activeAssignments;
+    if (b.actualHours !== a.actualHours) return b.actualHours - a.actualHours;
+    if (b.utilizationPct !== a.utilizationPct) return b.utilizationPct - a.utilizationPct;
+    if (b.overdueTasks !== a.overdueTasks) return b.overdueTasks - a.overdueTasks;
+
+    const aIsFounder = String(a.role || "").toUpperCase() === "SUPER_ADMIN" ? 1 : 0;
+    const bIsFounder = String(b.role || "").toUpperCase() === "SUPER_ADMIN" ? 1 : 0;
+    if (aIsFounder !== bIsFounder) return aIsFounder - bIsFounder;
+
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  });
+
   return res.json({
     employees,
     overloadedCount: employees.filter((e) => e.loadStatus === "OVERLOADED").length,

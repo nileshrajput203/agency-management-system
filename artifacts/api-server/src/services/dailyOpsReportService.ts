@@ -347,6 +347,20 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
       overdueTasks: empOverdue.map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate })),
       blockedTasks: empBlocked.map((t) => ({ id: t.id, title: t.title })),
     };
+  }).sort((a, b) => {
+    const aActiveScore = a.completedByEmployeeToday * 3 + a.inProgress * 2 + a.pending + a.overdue + a.blocked + a.totalAssigned;
+    const bActiveScore = b.completedByEmployeeToday * 3 + b.inProgress * 2 + b.pending + b.overdue + b.blocked + b.totalAssigned;
+    const aHasWork = aActiveScore > 0 ? 1 : 0;
+    const bHasWork = bActiveScore > 0 ? 1 : 0;
+    if (bHasWork !== aHasWork) return bHasWork - aHasWork;
+    if (b.completedByEmployeeToday !== a.completedByEmployeeToday) {
+      return b.completedByEmployeeToday - a.completedByEmployeeToday;
+    }
+    if (bActiveScore !== aActiveScore) return bActiveScore - aActiveScore;
+    const aIsFounder = String(a.role || "").toUpperCase() === "SUPER_ADMIN" ? 1 : 0;
+    const bIsFounder = String(b.role || "").toUpperCase() === "SUPER_ADMIN" ? 1 : 0;
+    if (aIsFounder !== bIsFounder) return aIsFounder - bIsFounder;
+    return String(a.employeeName || "").localeCompare(String(b.employeeName || ""));
   });
 
   // Client-wise metrics

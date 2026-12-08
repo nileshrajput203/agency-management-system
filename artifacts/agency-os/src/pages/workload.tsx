@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -175,32 +175,54 @@ export default function WorkloadPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {employees.map((e: any) => (
-                    <tr key={e.userId} className="hover:bg-muted/20">
-                      <td className="py-2.5 px-2">
-                        <div className="font-semibold">{e.name}</div>
-                        <div className="text-[11px] text-muted-foreground">{e.department}</div>
-                      </td>
-                      <td className="py-2.5 px-2"><Badge variant="outline" className="text-[10px]">{e.role}</Badge></td>
-                      <td className="py-2.5 px-2 text-right font-mono">{e.activeAssignments}</td>
-                      <td className="py-2.5 px-2 text-right font-mono">{e.pendingTasks}</td>
-                      <td className="py-2.5 px-2 text-right font-mono">
-                        {e.overdueTasks > 0 ? <span className="text-destructive font-bold flex items-center justify-end gap-1"><AlertTriangle className="h-3 w-3" />{e.overdueTasks}</span> : 0}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono">
-                        <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-muted-foreground" /> {e.estimatedHours}h / {e.actualHours}h</span>
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono font-semibold">{e.utilizationPct}%</td>
-                      <td className="py-2.5 px-2 text-right">
-                        <Badge
-                          variant={e.loadStatus === "OVERLOADED" ? "destructive" : e.loadStatus === "UNDERUTILIZED" ? "secondary" : "default"}
-                          className="text-[10px]"
-                        >
-                          {e.loadStatus}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
+                  {employees.map((e: any, idx: number) => {
+                    const isUnassigned = e.activeAssignments === 0 && e.actualHours === 0;
+                    const prevHasWork =
+                      idx > 0 && (employees[idx - 1].activeAssignments > 0 || employees[idx - 1].actualHours > 0);
+                    return (
+                      <Fragment key={e.userId}>
+                        {isUnassigned && prevHasWork && (
+                          <tr className="bg-muted/40">
+                            <td colSpan={8} className="py-1.5 px-2 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                              Unassigned / No Active Tasks
+                            </td>
+                          </tr>
+                        )}
+                        <tr className={isUnassigned ? "opacity-65 hover:bg-muted/20" : "hover:bg-muted/20"}>
+                          <td className="py-2.5 px-2">
+                            <div className="font-semibold">{e.name}</div>
+                            <div className="text-[11px] text-muted-foreground">{e.department}</div>
+                          </td>
+                          <td className="py-2.5 px-2"><Badge variant="outline" className="text-[10px]">{e.role}</Badge></td>
+                          <td className="py-2.5 px-2 text-right font-mono">{e.activeAssignments}</td>
+                          <td className="py-2.5 px-2 text-right font-mono">{e.pendingTasks}</td>
+                          <td className="py-2.5 px-2 text-right font-mono">
+                            {e.overdueTasks > 0 ? <span className="text-destructive font-bold flex items-center justify-end gap-1"><AlertTriangle className="h-3 w-3" />{e.overdueTasks}</span> : 0}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono">
+                            <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-muted-foreground" /> {e.estimatedHours}h / {e.actualHours}h</span>
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono font-semibold">{e.utilizationPct}%</td>
+                          <td className="py-2.5 px-2 text-right">
+                            <Badge
+                              variant={
+                                isUnassigned
+                                  ? "outline"
+                                  : e.loadStatus === "OVERLOADED"
+                                  ? "destructive"
+                                  : e.loadStatus === "UNDERUTILIZED"
+                                  ? "secondary"
+                                  : "default"
+                              }
+                              className="text-[10px]"
+                            >
+                              {isUnassigned ? "NO TASKS" : e.loadStatus}
+                            </Badge>
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
