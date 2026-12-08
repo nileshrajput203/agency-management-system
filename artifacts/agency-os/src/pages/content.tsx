@@ -141,13 +141,18 @@ export default function ContentPage() {
     month: view === "calendar" ? month : undefined,
   });
   // Show Content Calendar for ACTIVE clients only
-  const isClientActiveRecord = (c: any) => {
-    const st = String(c?.status || c?.clientStatus || "ACTIVE").toUpperCase();
-    const cat = String(c?.category || c?.clientCategory || "").toUpperCase();
+  const isActiveClient = (c: any) => {
+    const st = String(c?.status || "ACTIVE").toUpperCase();
+    const cat = String(c?.category || "").toUpperCase();
+    return st === "ACTIVE" && cat !== "INACTIVE" && cat !== "CHURNED";
+  };
+  const isPostForActiveClient = (p: any) => {
+    const st = String(p?.clientStatus || "ACTIVE").toUpperCase();
+    const cat = String(p?.clientCategory || "").toUpperCase();
     return st === "ACTIVE" && cat !== "INACTIVE" && cat !== "CHURNED";
   };
 
-  const activeDirectoryClients = (clientDirectory ?? []).filter(isClientActiveRecord);
+  const activeDirectoryClients = (clientDirectory ?? []).filter(isActiveClient);
   const activeDirectoryIds = new Set(activeDirectoryClients.map((c: any) => c.id));
 
   const clientHistory = [...(contentHistory ?? []), ...(posts ?? [])];
@@ -157,7 +162,7 @@ export default function ContentPage() {
       .filter((post: any) => {
         if (!post.clientId) return false;
         if (canViewClientDirectory) return activeDirectoryIds.has(post.clientId);
-        return isClientActiveRecord(post);
+        return isPostForActiveClient(post);
       })
       .map((post: any) => ({
         id: post.clientId,
@@ -434,7 +439,7 @@ export default function ContentPage() {
     if (p.clientId && activeClientIds.size > 0 && !activeClientIds.has(p.clientId)) {
       return false;
     }
-    if (p.clientStatus && !isClientActiveRecord(p)) {
+    if (p.clientStatus && !isPostForActiveClient(p)) {
       return false;
     }
     if (!searchQuery) return true;
