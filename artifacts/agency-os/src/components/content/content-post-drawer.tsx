@@ -530,6 +530,29 @@ export function ContentPostDrawer({
                 </p>
               )}
             </div>
+
+            <div className="space-y-1.5 pt-2 border-t border-border/60">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">Publisher / Upload Authority (Who Posts Live)</Label>
+              </div>
+              <Select
+                disabled={!isManagerOrAdmin}
+                value={draft.publisherId || "__none__"}
+                onValueChange={(val: string) => setField("publisherId", val === "__none__" ? "" : val)}
+              >
+                <SelectTrigger className={cn("text-xs", !isManagerOrAdmin && "opacity-75 cursor-not-allowed bg-muted/50")}>
+                  <SelectValue placeholder="Select who will upload & post live…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">-- No Publisher Assigned --</SelectItem>
+                  {(users ?? []).map((u: any) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name} ({u.systemRole || u.role || "Team"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           {/* Scheduling Group */}
@@ -538,7 +561,7 @@ export function ContentPostDrawer({
               <Calendar className="h-3.5 w-3.5 text-primary" /> Scheduling & Timelines
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Post Date</Label>
                 <Input
@@ -548,6 +571,33 @@ export function ContentPostDrawer({
                   min={getTodayDateString()}
                   value={draft.scheduledAt?.slice(0, 10) ?? ""}
                   onChange={(e) => setField("scheduledAt", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <Label className="text-xs font-semibold">Task Due Date</Label>
+                  {isManagerOrAdmin && draft.scheduledAt && (
+                    <button
+                      type="button"
+                      className="text-[10px] text-primary hover:underline font-medium"
+                      onClick={() => {
+                        const d = new Date(draft.scheduledAt.slice(0, 10) + "T00:00:00");
+                        if (!Number.isNaN(d.getTime())) {
+                          d.setDate(d.getDate() - 3);
+                          setField("taskDueDate", d.toISOString().slice(0, 10));
+                        }
+                      }}
+                    >
+                      -3 days
+                    </button>
+                  )}
+                </div>
+                <Input
+                  type="date"
+                  disabled={!isManagerOrAdmin}
+                  className={cn(!isManagerOrAdmin && "bg-muted/50 cursor-not-allowed")}
+                  value={draft.taskDueDate?.slice(0, 10) ?? ""}
+                  onChange={(e) => setField("taskDueDate", e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">

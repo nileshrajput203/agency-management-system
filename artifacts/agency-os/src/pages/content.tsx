@@ -264,8 +264,10 @@ export default function ContentPage() {
       caption: freshPost.caption ?? "",
       scheduledAt: freshPost.scheduledAt ?? "",
       shootDate: freshPost.shootDate ?? "",
+      taskDueDate: freshPost.taskDueDate ?? "",
       clientId: freshPost.clientId ?? "",
       assigneeId: freshPost.assigneeId ?? "",
+      publisherId: freshPost.publisherId ?? "",
       assetsLink: freshPost.assetsLink ?? "",
       format: freshPost.format ?? "",
       needsRevision: isNeedsRevision(freshPost.needsRevision),
@@ -304,6 +306,48 @@ export default function ContentPage() {
     );
   };
 
+  const handleQuickPublisherAssign = (postId: string, publisherId: string) => {
+    if (!isManagerOrAdmin) {
+      toast.error("Only managers and administrators can assign publishers.");
+      return;
+    }
+    const targetUser = (users ?? []).find((u: any) => u.id === publisherId);
+    const targetName = targetUser?.name || "Unassigned";
+    updateMutation.mutate(
+      {
+        id: postId,
+        data: {
+          publisherId: publisherId === "none" || !publisherId ? null : publisherId,
+        } as any,
+      },
+      {
+        onSuccess: () => {
+          if (publisherId === "none" || !publisherId) {
+            toast.success("Publisher unassigned");
+          } else {
+            toast.success(`Publishing authority assigned to ${targetName}`);
+          }
+        },
+      }
+    );
+  };
+
+  const handleMarkPublished = (postId: string) => {
+    updateMutation.mutate(
+      {
+        id: postId,
+        data: {
+          status: "PUBLISHED",
+        } as any,
+      },
+      {
+        onSuccess: () => {
+          toast.success("Post marked as Published / Done at client!");
+        },
+      }
+    );
+  };
+
   function savePost(overridePayload?: Partial<typeof draft>) {
     const activeDraft = overridePayload ? { ...draft, ...overridePayload } : draft;
 
@@ -335,8 +379,10 @@ export default function ContentPage() {
       caption: activeDraft.caption || undefined,
       scheduledAt: activeDraft.scheduledAt || undefined,
       shootDate: activeDraft.shootDate || undefined,
+      taskDueDate: activeDraft.taskDueDate || undefined,
       clientId: activeDraft.clientId || null,
       assigneeId: activeDraft.assigneeId && activeDraft.assigneeId !== "none" ? activeDraft.assigneeId : null,
+      publisherId: activeDraft.publisherId && activeDraft.publisherId !== "none" ? activeDraft.publisherId : null,
       assetsLink: activeDraft.assetsLink || undefined,
       format: activeDraft.format || undefined,
       needsRevision: String(activeDraft.needsRevision),
@@ -420,9 +466,9 @@ export default function ContentPage() {
 
   const selectedDayPosts = selectedDayViewDate
     ? (posts ?? [])
-        .filter((p) => getPostDateKey(p.scheduledAt) === selectedDayViewDate)
-        .slice()
-        .sort((a, b) => (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""))
+      .filter((p) => getPostDateKey(p.scheduledAt) === selectedDayViewDate)
+      .slice()
+      .sort((a, b) => (a.scheduledAt ?? "").localeCompare(b.scheduledAt ?? ""))
     : [];
   const formattedSelectedDate = selectedDayViewDate
     ? format(new Date(selectedDayViewDate + "T00:00:00"), "EEEE, dd MMMM yyyy")
@@ -476,15 +522,15 @@ export default function ContentPage() {
     openPrintWindow(html, `Content Calendar - ${format(currentMonth, "MMMM yyyy")}`);
   }
 
-  const totalPublished   = (posts ?? []).filter((p) => p.status === "PUBLISHED").length;
-  const totalScheduled   = (posts ?? []).filter((p) => p.status === "SCHEDULED").length;
+  const totalPublished = (posts ?? []).filter((p) => p.status === "PUBLISHED").length;
+  const totalScheduled = (posts ?? []).filter((p) => p.status === "SCHEDULED").length;
   const totalNeedsRevision = (posts ?? []).filter((p) => isNeedsRevision((p as any).needsRevision) || (p as any).approvalStatus === "NEEDS_CHANGES").length;
 
   const contentStatChips = [
-    { label: view === "calendar" ? "Posts This Month" : "Total Posts", value: posts?.length ?? 0,  accent: "border-l-primary",     icon: <FileText className="h-4 w-4" /> },
-    { label: "Published",        value: totalPublished,       accent: "border-l-emerald-500", icon: <CheckCircle2 className="h-4 w-4" /> },
-    { label: "Scheduled",        value: totalScheduled,       accent: "border-l-blue-500",    icon: <Clock className="h-4 w-4" /> },
-    { label: "Needs Revision",   value: totalNeedsRevision,   accent: totalNeedsRevision > 0 ? "border-l-amber-400" : "border-l-slate-300", icon: <AlertTriangle className="h-4 w-4" /> },
+    { label: view === "calendar" ? "Posts This Month" : "Total Posts", value: posts?.length ?? 0, accent: "border-l-primary", icon: <FileText className="h-4 w-4" /> },
+    { label: "Published", value: totalPublished, accent: "border-l-emerald-500", icon: <CheckCircle2 className="h-4 w-4" /> },
+    { label: "Scheduled", value: totalScheduled, accent: "border-l-blue-500", icon: <Clock className="h-4 w-4" /> },
+    { label: "Needs Revision", value: totalNeedsRevision, accent: totalNeedsRevision > 0 ? "border-l-amber-400" : "border-l-slate-300", icon: <AlertTriangle className="h-4 w-4" /> },
   ];
 
   return (
@@ -693,539 +739,539 @@ export default function ContentPage() {
           </div>
 
           {view === "list" ? (
-        <div className="space-y-2">
-          {filteredPosts.length === 0 ? (
-            <div className="text-center py-16 text-muted-foreground">
-              <Calendar className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">{searchQuery ? "No matching posts" : "No posts this month"}</p>
-              <p className="text-sm mt-1">
-                {searchQuery
-                  ? `No posts match "${searchQuery}"`
-                  : activeClientId
-                  ? `No content for ${activeClient?.companyName} yet — click "Add Post" to get started`
-                  : `Click "Add Post" or a calendar date to get started`}
-              </p>
-            </div>
-          ) : (
-            filteredPosts.map((post) => {
-              const sc = STATUS_CONFIG[post.status ?? "IDEA"] ?? STATUS_CONFIG.IDEA;
-              const fileUrl = getPostAttachmentUrl(post);
-              return (
-                <div
-                  key={post.id}
-                  className="flex items-start justify-between gap-3 bg-card border border-border rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-colors"
-                  onClick={() => openEdit(post as PostRecord)}
-                >
-                  <div className="flex items-start gap-3 flex-1 min-w-0">
-                    <div className="mt-0.5 shrink-0">{PLATFORM_ICON[post.platform ?? "INSTAGRAM"]}</div>
-                    <div className="flex-1 min-w-0">
-                      {post.title && <p className="text-sm font-semibold truncate">{post.title}</p>}
-                      <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                        <Badge variant="outline" className="text-[11px]">{post.contentType}</Badge>
-                        <Badge variant="secondary" className={cn("text-[11px]", sc.className)}>{sc.label}</Badge>
-                        {post.scheduledAt && (
-                          <span className="text-xs text-muted-foreground">
-                            {format(new Date(post.scheduledAt), "dd MMM, EEE")}
+            <div className="space-y-2">
+              {filteredPosts.length === 0 ? (
+                <div className="text-center py-16 text-muted-foreground">
+                  <Calendar className="h-12 w-12 mx-auto mb-3 opacity-30" />
+                  <p className="font-medium">{searchQuery ? "No matching posts" : "No posts this month"}</p>
+                  <p className="text-sm mt-1">
+                    {searchQuery
+                      ? `No posts match "${searchQuery}"`
+                      : activeClientId
+                        ? `No content for ${activeClient?.companyName} yet — click "Add Post" to get started`
+                        : `Click "Add Post" or a calendar date to get started`}
+                  </p>
+                </div>
+              ) : (
+                filteredPosts.map((post) => {
+                  const sc = STATUS_CONFIG[post.status ?? "IDEA"] ?? STATUS_CONFIG.IDEA;
+                  const fileUrl = getPostAttachmentUrl(post);
+                  return (
+                    <div
+                      key={post.id}
+                      className="flex items-start justify-between gap-3 bg-card border border-border rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-colors"
+                      onClick={() => openEdit(post as PostRecord)}
+                    >
+                      <div className="flex items-start gap-3 flex-1 min-w-0">
+                        <div className="mt-0.5 shrink-0">{PLATFORM_ICON[post.platform ?? "INSTAGRAM"]}</div>
+                        <div className="flex-1 min-w-0">
+                          {post.title && <p className="text-sm font-semibold truncate">{post.title}</p>}
+                          <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                            <Badge variant="outline" className="text-[11px]">{post.contentType}</Badge>
+                            <Badge variant="secondary" className={cn("text-[11px]", sc.className)}>{sc.label}</Badge>
+                            {post.scheduledAt && (
+                              <span className="text-xs text-muted-foreground">
+                                {format(new Date(post.scheduledAt), "dd MMM, EEE")}
+                              </span>
+                            )}
+                            {!activeClientId && (post as any).clientName && (
+                              <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{(post as any).clientName}</span>
+                            )}
+                            {(isNeedsRevision((post as any).needsRevision) || (post as any).approvalStatus === "NEEDS_CHANGES") && (
+                              <Badge className="text-[11px] bg-amber-500 text-white font-semibold border-amber-600 shadow-2xs">
+                                <RotateCcw className="h-3 w-3 mr-1" />Client Revision Requested
+                              </Badge>
+                            )}
+                            {((post as any).format === "CLIENT_IDEA" || (post as any).status === "IDEA") && (
+                              <Badge variant="outline" className="text-[11px] text-purple-700 bg-purple-50 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 font-medium">
+                                <Building2 className="h-3 w-3 mr-1" />Client Idea
+                              </Badge>
+                            )}
+                          </div>
+                          {post.caption && <p className="text-sm text-muted-foreground mt-1 line-clamp-1">{post.caption}</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {/* Fast Assign Task to Assignee */}
+                        {isManagerOrAdmin ? (
+                          <div className="flex items-center gap-1">
+                            <Select
+                              value={(post as any).assigneeId || "none"}
+                              onValueChange={(val) => handleQuickAssign(post.id, val)}
+                            >
+                              <SelectTrigger className="h-7 text-xs px-2.5 bg-muted/50 border border-primary/20 hover:border-primary rounded-lg font-medium gap-1 min-w-[130px]">
+                                <User className="h-3 w-3 text-primary shrink-0" />
+                                <SelectValue placeholder="Assign task…" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="none">-- Unassigned --</SelectItem>
+                                {(users ?? []).map((u: any) => (
+                                  <SelectItem key={u.id} value={u.id}>
+                                    {u.name} ({u.systemRole || u.role || "Team"})
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/40 px-2.5 py-1 rounded-lg border border-border/50">
+                            <User className="h-3 w-3 text-muted-foreground shrink-0" />
+                            <span className="font-medium text-foreground">
+                              {(users ?? []).find((u: any) => u.id === (post as any).assigneeId)?.name || "Unassigned"}
+                            </span>
+                          </div>
+                        )}
+
+                        {fileUrl ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
+                            onClick={() => triggerFileDownload(fileUrl, post.title || "content-media")}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Download
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground flex items-center gap-1 italic">
+                            <FileX className="h-3 w-3" />
+                            No File
                           </span>
                         )}
-                        {!activeClientId && (post as any).clientName && (
-                          <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{(post as any).clientName}</span>
-                        )}
-                        {(isNeedsRevision((post as any).needsRevision) || (post as any).approvalStatus === "NEEDS_CHANGES") && (
-                          <Badge className="text-[11px] bg-amber-500 text-white font-semibold border-amber-600 shadow-2xs">
-                            <RotateCcw className="h-3 w-3 mr-1" />Client Revision Requested
-                          </Badge>
-                        )}
-                        {((post as any).format === "CLIENT_IDEA" || (post as any).status === "IDEA") && (
-                          <Badge variant="outline" className="text-[11px] text-purple-700 bg-purple-50 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 font-medium">
-                            <Building2 className="h-3 w-3 mr-1" />Client Idea
-                          </Badge>
-                        )}
-                      </div>
-                      {post.caption && <p className="text-sm text-muted-foreground mt-1 line-clamp-1">{post.caption}</p>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                    {/* Fast Assign Task to Assignee */}
-                    {isManagerOrAdmin ? (
-                      <div className="flex items-center gap-1">
-                        <Select
-                          value={(post as any).assigneeId || "none"}
-                          onValueChange={(val) => handleQuickAssign(post.id, val)}
+                        <Button
+                          size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive"
+                          onClick={() => deleteMutation.mutate({ id: post.id })}
                         >
-                          <SelectTrigger className="h-7 text-xs px-2.5 bg-muted/50 border border-primary/20 hover:border-primary rounded-lg font-medium gap-1 min-w-[130px]">
-                            <User className="h-3 w-3 text-primary shrink-0" />
-                            <SelectValue placeholder="Assign task…" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">-- Unassigned --</SelectItem>
-                            {(users ?? []).map((u: any) => (
-                              <SelectItem key={u.id} value={u.id}>
-                                {u.name} ({u.systemRole || u.role || "Team"})
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/40 px-2.5 py-1 rounded-lg border border-border/50">
-                        <User className="h-3 w-3 text-muted-foreground shrink-0" />
-                        <span className="font-medium text-foreground">
-                          {(users ?? []).find((u: any) => u.id === (post as any).assigneeId)?.name || "Unassigned"}
-                        </span>
-                      </div>
-                    )}
-
-                    {fileUrl ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
-                        onClick={() => triggerFileDownload(fileUrl, post.title || "content-media")}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Download
-                      </Button>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1 italic">
-                        <FileX className="h-3 w-3" />
-                        No File
-                      </span>
-                    )}
-                    <Button
-                      size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive"
-                      onClick={() => deleteMutation.mutate({ id: post.id })}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      ) : view === "grid" ? (
-        /* Visual Feed / Media Grid Preview */
-        <div className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2 p-3 bg-muted/30 border border-border/60 rounded-xl">
-            <div className="flex items-center gap-2">
-              <LayoutGrid className="h-4 w-4 text-primary" />
-              <span className="text-xs font-bold text-foreground">Visual Grid Preview</span>
-              <Badge variant="outline" className="text-[10px] px-2 py-0">
-                {filteredPosts.length} {filteredPosts.length === 1 ? "Post" : "Posts"}
-              </Badge>
-            </div>
-            <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Eye className="h-3.5 w-3.5 text-primary" />
-              <span>Click any tile to inspect artwork in full resolution</span>
-            </div>
-          </div>
-
-          {filteredPosts.length === 0 ? (
-            <div className="text-center py-16 text-muted-foreground bg-card border border-dashed rounded-2xl">
-              <ImageIcon className="h-12 w-12 mx-auto mb-3 opacity-30 text-primary" />
-              <p className="font-semibold text-base">{searchQuery ? "No matching posts" : "No content scheduled"}</p>
-              <p className="text-sm mt-1 text-muted-foreground max-w-sm mx-auto">
-                {searchQuery
-                  ? `No posts match "${searchQuery}"`
-                  : activeClientId
-                  ? `No posts with visual assets found for ${activeClient?.companyName}. Click "Add Post" to start scheduling.`
-                  : `Click "Add Post" to schedule and attach artwork to your content calendar.`}
-              </p>
-              {isManagerOrAdmin && (
-                <Button onClick={() => openCreate()} size="sm" className="mt-4 gap-1.5 text-xs font-semibold">
-                  <Plus className="h-3.5 w-3.5" /> Add Post & Upload Artwork
-                </Button>
+                    </div>
+                  );
+                })
               )}
             </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
-              {filteredPosts.map((post) => {
-                const sc = STATUS_CONFIG[post.status ?? "IDEA"] ?? STATUS_CONFIG.IDEA;
-                const pFileUrl = getPostAttachmentUrl(post);
-                const hasImage = pFileUrl ? isMediaImage(pFileUrl) : false;
-                const hasVideo = pFileUrl ? isMediaVideo(pFileUrl) : false;
-                const isRevision = isNeedsRevision((post as any).needsRevision) || (post as any).approvalStatus === "NEEDS_CHANGES";
-                const postClient = (clients ?? []).find((c: any) => c.id === post.clientId);
+          ) : view === "grid" ? (
+            /* Visual Feed / Media Grid Preview */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2 p-3 bg-muted/30 border border-border/60 rounded-xl">
+                <div className="flex items-center gap-2">
+                  <LayoutGrid className="h-4 w-4 text-primary" />
+                  <span className="text-xs font-bold text-foreground">Visual Grid Preview</span>
+                  <Badge variant="outline" className="text-[10px] px-2 py-0">
+                    {filteredPosts.length} {filteredPosts.length === 1 ? "Post" : "Posts"}
+                  </Badge>
+                </div>
+                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <Eye className="h-3.5 w-3.5 text-primary" />
+                  <span>Click any tile to inspect artwork in full resolution</span>
+                </div>
+              </div>
 
-                return (
-                  <div
-                    key={post.id}
-                    onClick={() => {
-                      if (pFileUrl) {
-                        setLightboxState({
-                          open: true,
-                          items: [{
-                            url: pFileUrl,
-                            title: post.title || post.caption || "Content Deliverable",
-                            filename: post.title || "artwork",
-                          }],
-                          title: post.title || post.caption?.slice(0, 30) || "Content Artwork",
-                          subtitle: `${postClient?.companyName || "Client"} • ${post.platform || "Instagram"} • ${sc.label}`,
-                          post,
-                        });
-                      } else {
-                        openEdit(post as PostRecord);
-                      }
-                    }}
-                    className="group relative aspect-square rounded-2xl overflow-hidden bg-card border border-border/80 hover:border-primary transition-all duration-200 shadow-2xs hover:shadow-lg cursor-pointer flex flex-col justify-between"
-                  >
-                    {/* Media Background */}
-                    {hasImage ? (
-                      <img
-                        src={pFileUrl!}
-                        alt={post.title || "Artwork"}
-                        className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        loading="lazy"
-                      />
-                    ) : hasVideo ? (
-                      <div className="absolute inset-0 bg-slate-950 flex items-center justify-center">
-                        <video src={pFileUrl!} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                          <div className="h-10 w-10 rounded-full bg-black/60 backdrop-blur-xs flex items-center justify-center text-white shadow-lg group-hover:scale-110 transition-transform">
-                            <Play className="h-5 w-5 fill-white ml-0.5" />
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      /* Non-media fallback card */
-                      <div className="absolute inset-0 p-3.5 flex flex-col justify-between bg-gradient-to-br from-primary/5 via-card to-muted/40 select-none">
-                        <div className="flex items-center justify-between">
-                          <div className="p-1.5 rounded-lg bg-background/80 shadow-2xs border border-border/60">
-                            {PLATFORM_ICON[post.platform ?? "INSTAGRAM"]}
-                          </div>
-                          <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider">
-                            {post.contentType || "Post"}
-                          </span>
-                        </div>
-                        <div className="my-auto px-1 text-center">
-                          <p className="text-xs font-semibold text-foreground line-clamp-3 leading-snug">
-                            {post.title || post.caption || "Draft Idea"}
-                          </p>
-                        </div>
-                        <div className="text-[10px] text-muted-foreground flex items-center justify-between pt-2 border-t border-border/40">
-                          <span>{post.scheduledAt ? format(new Date(post.scheduledAt), "dd MMM") : "Draft"}</span>
-                          <span className="text-primary font-medium group-hover:underline">Edit ➔</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Floating Permanent Header Badges */}
-                    <div className="relative z-10 p-2.5 flex items-center justify-between gap-1 pointer-events-none">
-                      <span className="inline-flex items-center gap-1 bg-black/60 backdrop-blur-md text-white px-2 py-0.5 rounded-full text-[10px] font-semibold border border-white/10 shadow-xs">
-                        {PLATFORM_ICON[post.platform ?? "INSTAGRAM"]}
-                        <span className="capitalize">{post.contentType || "Post"}</span>
-                      </span>
-
-                      {isRevision ? (
-                        <Badge className="text-[9px] px-1.5 py-0 bg-amber-500 text-white font-bold border-0 shadow-sm">
-                          Revisions
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary" className={cn("text-[9px] px-1.5 py-0 font-bold border-0 shadow-sm backdrop-blur-md", sc.className)}>
-                          {sc.label}
-                        </Badge>
-                      )}
-                    </div>
-
-                    {/* Hover Dark Overlay with Quick Actions & Details */}
-                    <div className="absolute inset-0 z-20 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-3 flex flex-col justify-between text-white">
-                      <div className="flex items-center justify-between gap-1">
-                        {postClient && (
-                          <span className="text-[10px] font-semibold bg-black/50 px-2 py-0.5 rounded-md truncate max-w-[120px]">
-                            {postClient.companyName}
-                          </span>
-                        )}
-                        {pFileUrl && (
-                          <button
-                            type="button"
-                            title="Download artwork"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              triggerFileDownload(pFileUrl, post.title || "artwork");
-                            }}
-                            className="h-6 w-6 rounded-full bg-white/20 hover:bg-white text-white hover:text-black flex items-center justify-center transition-colors ml-auto"
-                          >
-                            <Download className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="space-y-1">
-                        <p className="font-bold text-xs leading-tight line-clamp-2">
-                          {post.title || post.caption?.slice(0, 40) || "Untitled Post"}
-                        </p>
-                        {post.scheduledAt && (
-                          <p className="text-[10px] text-white/80 flex items-center gap-1">
-                            <Calendar className="h-3 w-3 text-primary" />
-                            {format(new Date(post.scheduledAt), "EEE, dd MMM yyyy")}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-1.5 pt-1">
-                          {pFileUrl && (
-                            <span className="inline-flex items-center gap-1 text-[10px] bg-primary/90 text-primary-foreground font-semibold px-2 py-0.5 rounded shadow-xs">
-                              <Eye className="h-2.5 w-2.5" /> Full Zoom
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEdit(post as PostRecord);
-                            }}
-                            className="text-[10px] text-white/90 underline hover:text-white ml-auto font-medium"
-                          >
-                            Edit Post
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Calendar Grid */
-        <div className="rounded-xl border border-border overflow-hidden">
-          <div className="grid grid-cols-7 border-b border-border bg-muted/50">
-            {DAYS.map((d) => (
-              <div key={d} className="py-2 text-center text-xs font-semibold text-muted-foreground">{d}</div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7">
-            {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-              <div key={`empty-${i}`} className="min-h-28 border-b border-r border-border bg-muted/10" />
-            ))}
-            {Array.from({ length: daysInMonth }).map((_, i) => {
-              const day = i + 1;
-              const dateStr = format(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day), "yyyy-MM-dd");
-              const dayPosts = postsByDay[dateStr] ?? [];
-              const hasPosts = dayPosts.length > 0;
-              return (
-                <div
-                  key={day}
-                  className={cn(
-                    "min-h-28 border-b border-r border-border p-1.5 cursor-pointer transition-colors group relative flex flex-col justify-between",
-                    hasPosts ? "hover:bg-primary/5" : "hover:bg-muted/30"
+              {filteredPosts.length === 0 ? (
+                <div className="text-center py-16 text-muted-foreground bg-card border border-dashed rounded-2xl">
+                  <ImageIcon className="h-12 w-12 mx-auto mb-3 opacity-30 text-primary" />
+                  <p className="font-semibold text-base">{searchQuery ? "No matching posts" : "No content scheduled"}</p>
+                  <p className="text-sm mt-1 text-muted-foreground max-w-sm mx-auto">
+                    {searchQuery
+                      ? `No posts match "${searchQuery}"`
+                      : activeClientId
+                        ? `No posts with visual assets found for ${activeClient?.companyName}. Click "Add Post" to start scheduling.`
+                        : `Click "Add Post" to schedule and attach artwork to your content calendar.`}
+                  </p>
+                  {isManagerOrAdmin && (
+                    <Button onClick={() => openCreate()} size="sm" className="mt-4 gap-1.5 text-xs font-semibold">
+                      <Plus className="h-3.5 w-3.5" /> Add Post & Upload Artwork
+                    </Button>
                   )}
-                  onClick={() => {
-                    if (hasPosts) {
-                      setSelectedDayViewDate(dateStr);
-                    } else if (isManagerOrAdmin) {
-                      openCreate(dateStr);
-                    }
-                  }}
-                  title={hasPosts ? `Click date to view all ${dayPosts.length} posts for this day` : isManagerOrAdmin ? "Click to schedule post" : ""}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (hasPosts) {
-                              setSelectedDayViewDate(dateStr);
-                            } else if (isManagerOrAdmin) {
-                              openCreate(dateStr);
-                            }
-                          }}
-                          className={cn(
-                            "text-xs font-bold px-1 py-0.5 rounded hover:bg-primary/20 hover:text-primary transition-colors cursor-pointer",
-                            hasPosts ? "text-foreground font-extrabold" : "text-muted-foreground"
-                          )}
-                          title={hasPosts ? `View all ${dayPosts.length} posts for ${dateStr}` : isManagerOrAdmin ? "Schedule new post" : ""}
-                        >
-                          {day}
-                        </button>
-                        {hasPosts && (
-                          <button
-                            type="button"
-                            title={`View all ${dayPosts.length} posts for this day`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedDayViewDate(dateStr);
-                            }}
-                            className="text-[9px] px-1.5 py-0 rounded-full font-bold bg-primary/15 hover:bg-primary text-primary hover:text-primary-foreground transition-colors cursor-pointer shadow-2xs"
-                          >
-                            {dayPosts.length}
-                          </button>
-                        )}
-                      </div>
-                      {isManagerOrAdmin && (
-                        <button
-                          type="button"
-                          title="Schedule new post for this day"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openCreate(dateStr);
-                          }}
-                          className="h-4 w-4 rounded flex items-center justify-center hover:bg-primary/20 text-muted-foreground hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      {dayPosts.slice(0, 3).map((p) => {
-                        const isRevision = isNeedsRevision((p as any).needsRevision) || (p as any).approvalStatus === "NEEDS_CHANGES";
-                        const pFileUrl = getPostAttachmentUrl(p);
-                        const postAssigneeId = (p as any).assigneeId;
-                        const assignedUser = (users ?? []).find((u: any) => u.id === postAssigneeId);
-                        const assigneeInitials = assignedUser?.name
-                          ? assignedUser.name.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()
-                          : "";
-                        return (
-                          <div
-                            key={p.id}
-                            className={cn(
-                              "h-6 flex items-center gap-1.5 text-[10px] rounded-md px-1.5 py-0 truncate cursor-pointer transition-colors border group/item",
-                              isRevision
-                                ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200 font-semibold"
-                                : "bg-primary/10 border-primary/20 hover:bg-primary/20"
-                            )}
-                            onClick={(e) => { e.stopPropagation(); openEdit(p as PostRecord); }}
-                          >
-                            {isRevision ? <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" /> : PLATFORM_ICON[p.platform ?? "INSTAGRAM"]}
-                            {pFileUrl && isMediaImage(pFileUrl) && (
-                              <img
-                                src={pFileUrl}
-                                alt="thumb"
-                                className="h-3.5 w-3.5 rounded object-cover border border-primary/40 shrink-0 hover:scale-125 transition-transform shadow-2xs"
-                                loading="lazy"
-                                title="Click to view artwork"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setLightboxState({
-                                    open: true,
-                                    items: [{ url: pFileUrl, title: p.title || p.caption || "Post Media", filename: p.title || "artwork" }],
-                                    title: p.title || "Content Artwork",
-                                    subtitle: `${p.platform || "Instagram"} • ${p.contentType || "Post"}`,
-                                    post: p,
-                                  });
-                                }}
-                              />
-                            )}
-                            <span
-                              className="truncate flex-1 min-w-0 font-medium leading-none"
-                              title={(() => {
-                                const base = p.title ?? p.caption?.slice(0, 20) ?? p.contentType ?? "";
-                                if (activeClientId) return base;
-                                const cName = (p as any).clientName || clients.find((c) => c.id === p.clientId)?.companyName;
-                                return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
-                                  ? `${base} (${cName})`
-                                  : base;
-                              })()}
-                            >
-                              {(() => {
-                                const base = p.title ?? p.caption?.slice(0, 20) ?? p.contentType ?? "";
-                                if (activeClientId) return base;
-                                const cName = (p as any).clientName || clients.find((c) => c.id === p.clientId)?.companyName;
-                                return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
-                                  ? `${base} (${cName})`
-                                  : base;
-                              })()}
-                            </span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+                  {filteredPosts.map((post) => {
+                    const sc = STATUS_CONFIG[post.status ?? "IDEA"] ?? STATUS_CONFIG.IDEA;
+                    const pFileUrl = getPostAttachmentUrl(post);
+                    const hasImage = pFileUrl ? isMediaImage(pFileUrl) : false;
+                    const hasVideo = pFileUrl ? isMediaVideo(pFileUrl) : false;
+                    const isRevision = isNeedsRevision((post as any).needsRevision) || (post as any).approvalStatus === "NEEDS_CHANGES";
+                    const postClient = (clients ?? []).find((c: any) => c.id === post.clientId);
 
-                            {/* Assignee Indicator: Only managers/admins can reassign */}
-                            <div onClick={(e) => e.stopPropagation()} className="shrink-0 relative flex items-center">
-                              {isManagerOrAdmin ? (
-                                assignedUser ? (
-                                  <div
-                                    title={`Assigned to: ${assignedUser.name} (Click to reassign)`}
-                                    className="h-4 min-w-4 px-1 rounded-full bg-primary/20 hover:bg-primary/30 text-primary font-bold text-[9px] flex items-center justify-center shrink-0 border border-primary/30 relative cursor-pointer"
-                                  >
-                                    <span>{assigneeInitials}</span>
-                                    <select
-                                      value={(p as any).assigneeId || "none"}
-                                      onChange={(e) => handleQuickAssign(p.id, e.target.value)}
-                                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                                      title={`Assigned to: ${assignedUser.name} (Click to reassign)`}
-                                    >
-                                      <option value="none">-- Unassigned --</option>
-                                      {(users ?? []).map((u: any) => (
-                                        <option key={u.id} value={u.id}>
-                                          {u.name} ({u.systemRole || u.role || "Team"})
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                ) : (
-                                  <div
-                                    title="Click to assign team member"
-                                    className="h-4 w-4 rounded-full bg-muted/70 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center opacity-0 group-hover/item:opacity-100 relative cursor-pointer transition-opacity"
-                                  >
-                                    <UserPlus className="h-2.5 w-2.5" />
-                                    <select
-                                      value="none"
-                                      onChange={(e) => handleQuickAssign(p.id, e.target.value)}
-                                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                                      title="Assign team member"
-                                    >
-                                      <option value="none">-- Assign team member --</option>
-                                      {(users ?? []).map((u: any) => (
-                                        <option key={u.id} value={u.id}>
-                                          {u.name} ({u.systemRole || u.role || "Team"})
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                )
-                              ) : (
-                                assignedUser ? (
-                                  <div
-                                    title={`Assigned to: ${assignedUser.name}`}
-                                    className="h-4 min-w-4 px-1 rounded-full bg-primary/20 text-primary font-bold text-[9px] flex items-center justify-center shrink-0 border border-primary/30 pointer-events-none select-none"
-                                  >
-                                    <span>{assigneeInitials}</span>
-                                  </div>
-                                ) : null
-                              )}
+                    return (
+                      <div
+                        key={post.id}
+                        onClick={() => {
+                          if (pFileUrl) {
+                            setLightboxState({
+                              open: true,
+                              items: [{
+                                url: pFileUrl,
+                                title: post.title || post.caption || "Content Deliverable",
+                                filename: post.title || "artwork",
+                              }],
+                              title: post.title || post.caption?.slice(0, 30) || "Content Artwork",
+                              subtitle: `${postClient?.companyName || "Client"} • ${post.platform || "Instagram"} • ${sc.label}`,
+                              post,
+                            });
+                          } else {
+                            openEdit(post as PostRecord);
+                          }
+                        }}
+                        className="group relative aspect-square rounded-2xl overflow-hidden bg-card border border-border/80 hover:border-primary transition-all duration-200 shadow-2xs hover:shadow-lg cursor-pointer flex flex-col justify-between"
+                      >
+                        {/* Media Background */}
+                        {hasImage ? (
+                          <img
+                            src={pFileUrl!}
+                            alt={post.title || "Artwork"}
+                            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            loading="lazy"
+                          />
+                        ) : hasVideo ? (
+                          <div className="absolute inset-0 bg-slate-950 flex items-center justify-center">
+                            <video src={pFileUrl!} className="w-full h-full object-cover" />
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                              <div className="h-10 w-10 rounded-full bg-black/60 backdrop-blur-xs flex items-center justify-center text-white shadow-lg group-hover:scale-110 transition-transform">
+                                <Play className="h-5 w-5 fill-white ml-0.5" />
+                              </div>
                             </div>
+                          </div>
+                        ) : (
+                          /* Non-media fallback card */
+                          <div className="absolute inset-0 p-3.5 flex flex-col justify-between bg-gradient-to-br from-primary/5 via-card to-muted/40 select-none">
+                            <div className="flex items-center justify-between">
+                              <div className="p-1.5 rounded-lg bg-background/80 shadow-2xs border border-border/60">
+                                {PLATFORM_ICON[post.platform ?? "INSTAGRAM"]}
+                              </div>
+                              <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider">
+                                {post.contentType || "Post"}
+                              </span>
+                            </div>
+                            <div className="my-auto px-1 text-center">
+                              <p className="text-xs font-semibold text-foreground line-clamp-3 leading-snug">
+                                {post.title || post.caption || "Draft Idea"}
+                              </p>
+                            </div>
+                            <div className="text-[10px] text-muted-foreground flex items-center justify-between pt-2 border-t border-border/40">
+                              <span>{post.scheduledAt ? format(new Date(post.scheduledAt), "dd MMM") : "Draft"}</span>
+                              <span className="text-primary font-medium group-hover:underline">Edit ➔</span>
+                            </div>
+                          </div>
+                        )}
 
+                        {/* Floating Permanent Header Badges */}
+                        <div className="relative z-10 p-2.5 flex items-center justify-between gap-1 pointer-events-none">
+                          <span className="inline-flex items-center gap-1 bg-black/60 backdrop-blur-md text-white px-2 py-0.5 rounded-full text-[10px] font-semibold border border-white/10 shadow-xs">
+                            {PLATFORM_ICON[post.platform ?? "INSTAGRAM"]}
+                            <span className="capitalize">{post.contentType || "Post"}</span>
+                          </span>
+
+                          {isRevision ? (
+                            <Badge className="text-[9px] px-1.5 py-0 bg-amber-500 text-white font-bold border-0 shadow-sm">
+                              Revisions
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className={cn("text-[9px] px-1.5 py-0 font-bold border-0 shadow-sm backdrop-blur-md", sc.className)}>
+                              {sc.label}
+                            </Badge>
+                          )}
+                        </div>
+
+                        {/* Hover Dark Overlay with Quick Actions & Details */}
+                        <div className="absolute inset-0 z-20 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-3 flex flex-col justify-between text-white">
+                          <div className="flex items-center justify-between gap-1">
+                            {postClient && (
+                              <span className="text-[10px] font-semibold bg-black/50 px-2 py-0.5 rounded-md truncate max-w-[120px]">
+                                {postClient.companyName}
+                              </span>
+                            )}
                             {pFileUrl && (
                               <button
                                 type="button"
-                                title="Download deliverable file"
-                                className="h-4 w-4 rounded flex items-center justify-center text-primary/80 hover:text-primary hover:bg-primary/20 transition-colors shrink-0"
+                                title="Download artwork"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  triggerFileDownload(pFileUrl, p.title || "content-media");
+                                  triggerFileDownload(pFileUrl, post.title || "artwork");
                                 }}
+                                className="h-6 w-6 rounded-full bg-white/20 hover:bg-white text-white hover:text-black flex items-center justify-center transition-colors ml-auto"
                               >
-                                <Download className="h-2.5 w-2.5" />
+                                <Download className="h-3 w-3" />
                               </button>
                             )}
                           </div>
-                        );
-                      })}
-                      {dayPosts.length > 3 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedDayViewDate(dateStr);
-                          }}
-                          className="w-full text-left flex items-center justify-between text-[10px] font-bold text-primary hover:text-primary-foreground hover:bg-primary bg-primary/15 border border-primary/30 px-2 py-1 rounded-md transition-all cursor-pointer group/more shadow-2xs mt-1"
-                          title={`Click to view all ${dayPosts.length} posts for this day`}
-                        >
-                          <span>+{dayPosts.length - 3} more</span>
-                          <span className="text-[9px] font-bold underline group-hover/more:text-primary-foreground">
-                            View all ({dayPosts.length})
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
+
+                          <div className="space-y-1">
+                            <p className="font-bold text-xs leading-tight line-clamp-2">
+                              {post.title || post.caption?.slice(0, 40) || "Untitled Post"}
+                            </p>
+                            {post.scheduledAt && (
+                              <p className="text-[10px] text-white/80 flex items-center gap-1">
+                                <Calendar className="h-3 w-3 text-primary" />
+                                {format(new Date(post.scheduledAt), "EEE, dd MMM yyyy")}
+                              </p>
+                            )}
+                            <div className="flex items-center gap-1.5 pt-1">
+                              {pFileUrl && (
+                                <span className="inline-flex items-center gap-1 text-[10px] bg-primary/90 text-primary-foreground font-semibold px-2 py-0.5 rounded shadow-xs">
+                                  <Eye className="h-2.5 w-2.5" /> Full Zoom
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEdit(post as PostRecord);
+                                }}
+                                className="text-[10px] text-white/90 underline hover:text-white ml-auto font-medium"
+                              >
+                                Edit Post
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      </>
+              )}
+            </div>
+          ) : (
+            /* Calendar Grid */
+            <div className="rounded-xl border border-border overflow-hidden">
+              <div className="grid grid-cols-7 border-b border-border bg-muted/50">
+                {DAYS.map((d) => (
+                  <div key={d} className="py-2 text-center text-xs font-semibold text-muted-foreground">{d}</div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7">
+                {Array.from({ length: firstDayOfWeek }).map((_, i) => (
+                  <div key={`empty-${i}`} className="min-h-28 border-b border-r border-border bg-muted/10" />
+                ))}
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const day = i + 1;
+                  const dateStr = format(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day), "yyyy-MM-dd");
+                  const dayPosts = postsByDay[dateStr] ?? [];
+                  const hasPosts = dayPosts.length > 0;
+                  return (
+                    <div
+                      key={day}
+                      className={cn(
+                        "min-h-28 border-b border-r border-border p-1.5 cursor-pointer transition-colors group relative flex flex-col justify-between",
+                        hasPosts ? "hover:bg-primary/5" : "hover:bg-muted/30"
+                      )}
+                      onClick={() => {
+                        if (hasPosts) {
+                          setSelectedDayViewDate(dateStr);
+                        } else if (isManagerOrAdmin) {
+                          openCreate(dateStr);
+                        }
+                      }}
+                      title={hasPosts ? `Click date to view all ${dayPosts.length} posts for this day` : isManagerOrAdmin ? "Click to schedule post" : ""}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (hasPosts) {
+                                  setSelectedDayViewDate(dateStr);
+                                } else if (isManagerOrAdmin) {
+                                  openCreate(dateStr);
+                                }
+                              }}
+                              className={cn(
+                                "text-xs font-bold px-1 py-0.5 rounded hover:bg-primary/20 hover:text-primary transition-colors cursor-pointer",
+                                hasPosts ? "text-foreground font-extrabold" : "text-muted-foreground"
+                              )}
+                              title={hasPosts ? `View all ${dayPosts.length} posts for ${dateStr}` : isManagerOrAdmin ? "Schedule new post" : ""}
+                            >
+                              {day}
+                            </button>
+                            {hasPosts && (
+                              <button
+                                type="button"
+                                title={`View all ${dayPosts.length} posts for this day`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedDayViewDate(dateStr);
+                                }}
+                                className="text-[9px] px-1.5 py-0 rounded-full font-bold bg-primary/15 hover:bg-primary text-primary hover:text-primary-foreground transition-colors cursor-pointer shadow-2xs"
+                              >
+                                {dayPosts.length}
+                              </button>
+                            )}
+                          </div>
+                          {isManagerOrAdmin && (
+                            <button
+                              type="button"
+                              title="Schedule new post for this day"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openCreate(dateStr);
+                              }}
+                              className="h-4 w-4 rounded flex items-center justify-center hover:bg-primary/20 text-muted-foreground hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-0.5">
+                          {dayPosts.slice(0, 3).map((p) => {
+                            const isRevision = isNeedsRevision((p as any).needsRevision) || (p as any).approvalStatus === "NEEDS_CHANGES";
+                            const pFileUrl = getPostAttachmentUrl(p);
+                            const postAssigneeId = (p as any).assigneeId;
+                            const assignedUser = (users ?? []).find((u: any) => u.id === postAssigneeId);
+                            const assigneeInitials = assignedUser?.name
+                              ? assignedUser.name.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()
+                              : "";
+                            return (
+                              <div
+                                key={p.id}
+                                className={cn(
+                                  "h-6 flex items-center gap-1.5 text-[10px] rounded-md px-1.5 py-0 truncate cursor-pointer transition-colors border group/item",
+                                  isRevision
+                                    ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200 font-semibold"
+                                    : "bg-primary/10 border-primary/20 hover:bg-primary/20"
+                                )}
+                                onClick={(e) => { e.stopPropagation(); openEdit(p as PostRecord); }}
+                              >
+                                {isRevision ? <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" /> : PLATFORM_ICON[p.platform ?? "INSTAGRAM"]}
+                                {pFileUrl && isMediaImage(pFileUrl) && (
+                                  <img
+                                    src={pFileUrl}
+                                    alt="thumb"
+                                    className="h-3.5 w-3.5 rounded object-cover border border-primary/40 shrink-0 hover:scale-125 transition-transform shadow-2xs"
+                                    loading="lazy"
+                                    title="Click to view artwork"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setLightboxState({
+                                        open: true,
+                                        items: [{ url: pFileUrl, title: p.title || p.caption || "Post Media", filename: p.title || "artwork" }],
+                                        title: p.title || "Content Artwork",
+                                        subtitle: `${p.platform || "Instagram"} • ${p.contentType || "Post"}`,
+                                        post: p,
+                                      });
+                                    }}
+                                  />
+                                )}
+                                <span
+                                  className="truncate flex-1 min-w-0 font-medium leading-none"
+                                  title={(() => {
+                                    const base = p.title ?? p.caption?.slice(0, 20) ?? p.contentType ?? "";
+                                    if (activeClientId) return base;
+                                    const cName = (p as any).clientName || clients.find((c) => c.id === p.clientId)?.companyName;
+                                    return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
+                                      ? `${base} (${cName})`
+                                      : base;
+                                  })()}
+                                >
+                                  {(() => {
+                                    const base = p.title ?? p.caption?.slice(0, 20) ?? p.contentType ?? "";
+                                    if (activeClientId) return base;
+                                    const cName = (p as any).clientName || clients.find((c) => c.id === p.clientId)?.companyName;
+                                    return cName && !base.toLowerCase().includes(`(${cName.toLowerCase()})`)
+                                      ? `${base} (${cName})`
+                                      : base;
+                                  })()}
+                                </span>
+
+                                {/* Assignee Indicator: Only managers/admins can reassign */}
+                                <div onClick={(e) => e.stopPropagation()} className="shrink-0 relative flex items-center">
+                                  {isManagerOrAdmin ? (
+                                    assignedUser ? (
+                                      <div
+                                        title={`Assigned to: ${assignedUser.name} (Click to reassign)`}
+                                        className="h-4 min-w-4 px-1 rounded-full bg-primary/20 hover:bg-primary/30 text-primary font-bold text-[9px] flex items-center justify-center shrink-0 border border-primary/30 relative cursor-pointer"
+                                      >
+                                        <span>{assigneeInitials}</span>
+                                        <select
+                                          value={(p as any).assigneeId || "none"}
+                                          onChange={(e) => handleQuickAssign(p.id, e.target.value)}
+                                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                                          title={`Assigned to: ${assignedUser.name} (Click to reassign)`}
+                                        >
+                                          <option value="none">-- Unassigned --</option>
+                                          {(users ?? []).map((u: any) => (
+                                            <option key={u.id} value={u.id}>
+                                              {u.name} ({u.systemRole || u.role || "Team"})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    ) : (
+                                      <div
+                                        title="Click to assign team member"
+                                        className="h-4 w-4 rounded-full bg-muted/70 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center opacity-0 group-hover/item:opacity-100 relative cursor-pointer transition-opacity"
+                                      >
+                                        <UserPlus className="h-2.5 w-2.5" />
+                                        <select
+                                          value="none"
+                                          onChange={(e) => handleQuickAssign(p.id, e.target.value)}
+                                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                                          title="Assign team member"
+                                        >
+                                          <option value="none">-- Assign team member --</option>
+                                          {(users ?? []).map((u: any) => (
+                                            <option key={u.id} value={u.id}>
+                                              {u.name} ({u.systemRole || u.role || "Team"})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    )
+                                  ) : (
+                                    assignedUser ? (
+                                      <div
+                                        title={`Assigned to: ${assignedUser.name}`}
+                                        className="h-4 min-w-4 px-1 rounded-full bg-primary/20 text-primary font-bold text-[9px] flex items-center justify-center shrink-0 border border-primary/30 pointer-events-none select-none"
+                                      >
+                                        <span>{assigneeInitials}</span>
+                                      </div>
+                                    ) : null
+                                  )}
+                                </div>
+
+                                {pFileUrl && (
+                                  <button
+                                    type="button"
+                                    title="Download deliverable file"
+                                    className="h-4 w-4 rounded flex items-center justify-center text-primary/80 hover:text-primary hover:bg-primary/20 transition-colors shrink-0"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      triggerFileDownload(pFileUrl, p.title || "content-media");
+                                    }}
+                                  >
+                                    <Download className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {dayPosts.length > 3 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDayViewDate(dateStr);
+                              }}
+                              className="w-full text-left flex items-center justify-between text-[10px] font-bold text-primary hover:text-primary-foreground hover:bg-primary bg-primary/15 border border-primary/30 px-2 py-1 rounded-md transition-all cursor-pointer group/more shadow-2xs mt-1"
+                              title={`Click to view all ${dayPosts.length} posts for this day`}
+                            >
+                              <span>+{dayPosts.length - 3} more</span>
+                              <span className="text-[9px] font-bold underline group-hover/more:text-primary-foreground">
+                                View all ({dayPosts.length})
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Slide-over Panel */}
@@ -1382,35 +1428,74 @@ export default function ContentPage() {
                       </div>
                     </div>
 
-                    {/* Right: Assignee Select + Download + Open button */}
+                    {/* Right: Publisher/Assignee Select + Done/Posted + Download + Open button */}
                     <div className="flex items-center gap-2 shrink-0 self-end sm:self-center" onClick={(e) => e.stopPropagation()}>
-                      {/* Assignee select: Only manager/admin can change */}
-                      {isManagerOrAdmin ? (
-                        <Select
-                          value={(post as any).assigneeId || "none"}
-                          onValueChange={(val) => handleQuickAssign(post.id, val)}
-                        >
-                          <SelectTrigger className="h-8 text-xs w-[140px] bg-background/80">
-                            <User className="h-3 w-3 mr-1 text-muted-foreground" />
-                            <SelectValue placeholder="Assignee" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">-- Unassigned --</SelectItem>
-                            {(users ?? []).map((u: any) => (
-                              <SelectItem key={u.id} value={u.id}>
-                                {u.name} ({u.systemRole || u.role || "Team"})
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border/50">
-                          <User className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="font-medium text-foreground">
-                            {(users ?? []).find((u: any) => u.id === (post as any).assigneeId)?.name || "Unassigned"}
-                          </span>
-                        </div>
-                      )}
+                      {(() => {
+                        const isAllClientsView = !activeClientId;
+                        const selectedUserId = isAllClientsView
+                          ? ((post as any).publisherId || "none")
+                          : ((post as any).assigneeId || "none");
+                        const canMarkDone =
+                          isManagerOrAdmin ||
+                          (Boolean((post as any).publisherId) && (post as any).publisherId === user?.id);
+                        const isDone = post.status === "PUBLISHED" || post.status === "POSTED";
+
+                        return (
+                          <>
+                            {isManagerOrAdmin ? (
+                              <Select
+                                value={selectedUserId}
+                                onValueChange={(val) =>
+                                  isAllClientsView
+                                    ? handleQuickPublisherAssign(post.id, val)
+                                    : handleQuickAssign(post.id, val)
+                                }
+                              >
+                                <SelectTrigger className="h-8 text-xs w-[155px] bg-background/80">
+                                  <User className="h-3 w-3 mr-1 text-muted-foreground" />
+                                  <SelectValue placeholder={isAllClientsView ? "Assign Publisher" : "Assignee"} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="none">
+                                    {isAllClientsView ? "-- No Publisher --" : "-- Unassigned --"}
+                                  </SelectItem>
+                                  {(users ?? []).map((u: any) => (
+                                    <SelectItem key={u.id} value={u.id}>
+                                      {u.name} ({u.systemRole || u.role || "Team"})
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border/50">
+                                <User className="h-3.5 w-3.5 text-muted-foreground" />
+                                <span className="font-medium text-foreground">
+                                  {(users ?? []).find((u: any) => u.id === selectedUserId)?.name ||
+                                    (isAllClientsView ? "No Publisher" : "Unassigned")}
+                                </span>
+                              </div>
+                            )}
+
+                            {isDone ? (
+                              <Badge className="h-8 px-2.5 text-xs bg-emerald-600 text-white font-semibold gap-1">
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                              </Badge>
+                            ) : (
+                              canMarkDone && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-8 px-2.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                                  onClick={() => handleMarkPublished(post.id)}
+                                  title="Mark as Posted / Done at client"
+                                >
+                                  <Check className="h-3.5 w-3.5" /> Done
+                                </Button>
+                              )
+                            )}
+                          </>
+                        );
+                      })()}
 
                       {/* Download attachment */}
                       {pFileUrl && (

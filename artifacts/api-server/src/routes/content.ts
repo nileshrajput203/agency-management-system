@@ -64,7 +64,7 @@ export function isManagerOrAdmin(
 function sanitizeContentPost(body: any, isUpdate = false) {
   return sanitizeAndValidate(body, {
     uuids: ["clientId"],
-    textDates: ["scheduledAt", "shootDate"],
+    textDates: ["scheduledAt", "shootDate", "taskDueDate"],
     enums: {
       platform: ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "X", "TIKTOK", "YOUTUBE", "PINTEREST", "TWITTER"],
       contentType: ["POST", "REEL", "STORY", "CAROUSEL", "VIDEO", "SHORTS"],
@@ -87,6 +87,7 @@ const CONTENT_COLUMNS = {
   mediaUrls: contentPostsTable.mediaUrls,
   scheduledAt: contentPostsTable.scheduledAt,
   shootDate: contentPostsTable.shootDate,
+  taskDueDate: contentPostsTable.taskDueDate,
   clientId: contentPostsTable.clientId,
   clientName: clientsTable.companyName,
   clientStatus: clientsTable.status,
@@ -104,6 +105,7 @@ const CONTENT_COLUMNS = {
   customProperties: contentPostsTable.customProperties,
   comments: contentPostsTable.comments,
   assigneeId: contentPostsTable.assigneeId,
+  publisherId: contentPostsTable.publisherId,
   linkedTaskId: contentPostsTable.linkedTaskId,
   assetVersions: contentPostsTable.assetVersions,
 
@@ -231,8 +233,8 @@ router.post("/", requirePermission("content.create"), asyncHandler(async (req, r
         title: `[Content] ${sanitized.title || "Social Media Post"}`,
         projectId: clientProject?.id || null,
         assigneeId: effectiveAssignee,
-        dueDate: (sanitized.shootDate || sanitized.scheduledAt)
-          ? new Date(sanitized.shootDate || sanitized.scheduledAt)
+        dueDate: (sanitized.taskDueDate || sanitized.shootDate || sanitized.scheduledAt)
+          ? new Date(sanitized.taskDueDate || sanitized.shootDate || sanitized.scheduledAt)
           : new Date(Date.now() + 5 * 86400000),
         status: ["SCRIPTING", "DESIGNING", "PRODUCTION", "SHOOTING"].includes(sanitized.status) ? "IN_PROGRESS" : "TODO",
         priority: "MEDIUM",
@@ -796,6 +798,15 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
     ];
     for (const f of disallowedFields) {
       if ((sanitized as any)[f] !== undefined && (sanitized as any)[f] !== (existing as any)[f]) {
+        // Allow assigned publisher to mark post as PUBLISHED / POSTED
+        if (
+          f === "status" &&
+          existing.publisherId &&
+          existing.publisherId === (req as any).userId &&
+          ["PUBLISHED", "POSTED"].includes(String(sanitized.status || ""))
+        ) {
+          continue;
+        }
         throw createError("Forbidden: Only managers and administrators can edit post specifications and assignments", 403);
       }
     }
@@ -872,8 +883,8 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
         title: `[Content] ${sanitized.title || existing.title || "Social Post"}`,
         projectId: clientProject?.id || null,
         assigneeId: effectiveAssignee,
-        dueDate: (sanitized.shootDate || sanitized.scheduledAt || existing.shootDate || existing.scheduledAt)
-          ? new Date(sanitized.shootDate || sanitized.scheduledAt || existing.shootDate || existing.scheduledAt)
+        dueDate: (sanitized.taskDueDate || sanitized.shootDate || sanitized.scheduledAt || existing.taskDueDate || existing.shootDate || existing.scheduledAt)
+          ? new Date(sanitized.taskDueDate || sanitized.shootDate || sanitized.scheduledAt || existing.taskDueDate || existing.shootDate || existing.scheduledAt)
           : new Date(Date.now() + 5 * 86400000),
         status: "TODO",
         priority: "MEDIUM",

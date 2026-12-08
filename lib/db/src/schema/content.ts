@@ -67,6 +67,7 @@ export const contentPostsTable = pgTable("content_posts", {
   caption: text("caption"),
   scheduledAt: text("scheduled_at"),
   shootDate: text("shoot_date"),
+  taskDueDate: text("task_due_date"),
   clientId: text("client_id").references(() => clientsTable.id, { onDelete: "cascade" }),
   referenceUrl: text("reference_url"),
   assetsLink: text("assets_link"),
