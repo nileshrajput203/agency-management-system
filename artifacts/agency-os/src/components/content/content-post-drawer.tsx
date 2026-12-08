@@ -570,7 +570,19 @@ export function ContentPostDrawer({
                   className={cn(!isManagerOrAdmin && "bg-muted/50 cursor-not-allowed")}
                   min={getTodayDateString()}
                   value={draft.scheduledAt?.slice(0, 10) ?? ""}
-                  onChange={(e) => setField("scheduledAt", e.target.value)}
+                  onChange={(e) => {
+                    const nextPostDate = e.target.value;
+                    setField("scheduledAt", nextPostDate);
+                    if (panel.mode === "create" && !draft.taskDueDate && nextPostDate) {
+                      const d = new Date(nextPostDate + "T00:00:00");
+                      if (!Number.isNaN(d.getTime())) {
+                        d.setDate(d.getDate() - 3);
+                        const todayStr = getTodayDateString();
+                        const suggested = d.toISOString().slice(0, 10);
+                        setField("taskDueDate", suggested < todayStr ? todayStr : suggested);
+                      }
+                    }
+                  }}
                 />
               </div>
               <div className="space-y-1.5">

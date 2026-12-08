@@ -119,6 +119,7 @@ export default function ContentPage() {
   };
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "PUBLISHED" | "REVISION">("ALL");
   const [panel, setPanel] = useState<PanelState>({ mode: "closed" });
   const [draft, setDraft] = useState(emptyDraft());
   const [newComment, setNewComment] = useState("");
@@ -442,6 +443,14 @@ export default function ContentPage() {
     if (p.clientStatus && !isPostForActiveClient(p)) {
       return false;
     }
+    if (statusFilter !== "ALL") {
+      const st = String(p.status || "IDEA").toUpperCase();
+      const isRev = isNeedsRevision(p.needsRevision) || p.approvalStatus === "NEEDS_CHANGES";
+      if (statusFilter === "PUBLISHED" && st !== "PUBLISHED" && st !== "POSTED") return false;
+      if (statusFilter === "APPROVED" && st !== "ADMIN_APPROVED" && st !== "SCHEDULED") return false;
+      if (statusFilter === "REVISION" && !isRev) return false;
+      if (statusFilter === "PENDING" && ["PUBLISHED", "POSTED", "ADMIN_APPROVED", "SCHEDULED"].includes(st)) return false;
+    }
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -712,6 +721,14 @@ export default function ContentPage() {
               <button onClick={() => setCurrentMonth((m) => addMonths(m, 1))} className="p-0.5 hover:text-primary">
                 <ChevronRight className="h-4 w-4" />
               </button>
+              <button
+                type="button"
+                onClick={() => setCurrentMonth(new Date())}
+                className="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-background border border-border hover:bg-accent text-muted-foreground hover:text-foreground"
+                title="Jump to current month"
+              >
+                Today
+              </button>
             </div>
 
             <div className="flex items-center gap-1.5 flex-1 overflow-x-auto scrollbar-none">
@@ -741,6 +758,31 @@ export default function ContentPage() {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Quick Status Filter Chips */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { id: "ALL", label: "All Statuses" },
+              { id: "PENDING", label: "In Production" },
+              { id: "APPROVED", label: "Approved / Scheduled" },
+              { id: "PUBLISHED", label: "Posted ✓" },
+              { id: "REVISION", label: "Needs Revision" },
+            ].map((sf) => (
+              <button
+                key={sf.id}
+                type="button"
+                onClick={() => setStatusFilter(sf.id as any)}
+                className={cn(
+                  "px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors",
+                  statusFilter === sf.id
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-card border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                )}
+              >
+                {sf.label}
+              </button>
+            ))}
           </div>
 
           {view === "list" ? (
@@ -1122,6 +1164,8 @@ export default function ContentPage() {
                         <div className="space-y-0.5">
                           {dayPosts.slice(0, 3).map((p) => {
                             const isRevision = isNeedsRevision((p as any).needsRevision) || (p as any).approvalStatus === "NEEDS_CHANGES";
+                            const isPublished = p.status === "PUBLISHED" || p.status === "POSTED";
+                            const isApprovedOrScheduled = p.status === "ADMIN_APPROVED" || p.status === "SCHEDULED";
                             const pFileUrl = getPostAttachmentUrl(p);
                             const postAssigneeId = (p as any).assigneeId;
                             const assignedUser = (users ?? []).find((u: any) => u.id === postAssigneeId);
@@ -1135,11 +1179,21 @@ export default function ContentPage() {
                                   "h-6 flex items-center gap-1.5 text-[10px] rounded-md px-1.5 py-0 truncate cursor-pointer transition-colors border group/item",
                                   isRevision
                                     ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200 font-semibold"
+                                    : isPublished
+                                    ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 border-emerald-500/35 hover:bg-emerald-500/25 font-medium"
+                                    : isApprovedOrScheduled
+                                    ? "bg-sky-500/12 text-sky-900 dark:text-sky-200 border-sky-500/30 hover:bg-sky-500/20"
                                     : "bg-primary/10 border-primary/20 hover:bg-primary/20"
                                 )}
                                 onClick={(e) => { e.stopPropagation(); openEdit(p as PostRecord); }}
                               >
-                                {isRevision ? <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" /> : PLATFORM_ICON[p.platform ?? "INSTAGRAM"]}
+                                {isRevision ? (
+                                  <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
+                                ) : isPublished ? (
+                                  <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
+                                ) : (
+                                  PLATFORM_ICON[p.platform ?? "INSTAGRAM"]
+                                )}
                                 {pFileUrl && isMediaImage(pFileUrl) && (
                                   <img
                                     src={pFileUrl}
@@ -1322,9 +1376,16 @@ export default function ContentPage() {
                   {formattedSelectedDate}
                 </DialogTitle>
               </div>
-              <Badge variant="secondary" className="text-xs px-2.5 py-0.5 font-semibold bg-primary/10 text-primary border border-primary/20">
-                {selectedDayPosts.length} {selectedDayPosts.length === 1 ? "Post" : "Posts"} Scheduled
-              </Badge>
+              <div className="flex items-center gap-1.5">
+                <Badge variant="secondary" className="text-xs px-2.5 py-0.5 font-semibold bg-primary/10 text-primary border border-primary/20">
+                  {selectedDayPosts.length} {selectedDayPosts.length === 1 ? "Post" : "Posts"}
+                </Badge>
+                {selectedDayPosts.length > 0 && (
+                  <Badge variant="outline" className="text-xs px-2 py-0.5 font-semibold text-emerald-600 border-emerald-500/30 bg-emerald-500/10">
+                    {selectedDayPosts.filter((p) => p.status === "PUBLISHED" || p.status === "POSTED").length} Posted ✓
+                  </Badge>
+                )}
+              </div>
             </div>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
               Review all posts scheduled for this day. Click any post to edit copy, assets, reassign, or update status.
