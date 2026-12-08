@@ -140,13 +140,25 @@ export default function ContentPage() {
     clientId: activeClientId || undefined,
     month: view === "calendar" ? month : undefined,
   });
-  // Use the full client list only when the account has Clients access. Content
-  // users without it can still choose clients already represented in content.
+  // Show Content Calendar for ACTIVE clients only
+  const isClientActiveRecord = (c: any) => {
+    const st = String(c?.status || c?.clientStatus || "ACTIVE").toUpperCase();
+    const cat = String(c?.category || c?.clientCategory || "").toUpperCase();
+    return st === "ACTIVE" && cat !== "INACTIVE" && cat !== "CHURNED";
+  };
+
+  const activeDirectoryClients = (clientDirectory ?? []).filter(isClientActiveRecord);
+  const activeDirectoryIds = new Set(activeDirectoryClients.map((c: any) => c.id));
+
   const clientHistory = [...(contentHistory ?? []), ...(posts ?? [])];
   const clientChoices = [
-    ...(canViewClientDirectory ? clientDirectory ?? [] : []),
+    ...(canViewClientDirectory ? activeDirectoryClients : []),
     ...clientHistory
-      .filter((post: any) => post.clientId)
+      .filter((post: any) => {
+        if (!post.clientId) return false;
+        if (canViewClientDirectory) return activeDirectoryIds.has(post.clientId);
+        return isClientActiveRecord(post);
+      })
       .map((post: any) => ({
         id: post.clientId,
         companyName: post.clientName || "Client",
@@ -155,6 +167,7 @@ export default function ContentPage() {
   const clients = Array.from(
     new Map(clientChoices.map((client: any) => [client.id, client])).values()
   ) as Array<{ id: string; companyName: string }>;
+  const activeClientIds = new Set(clients.map((c) => c.id));
   const isLoadingClients = canViewClientDirectory
     ? isLoadingClientDirectory
     : Boolean(user) && isLoadingContentHistory;
@@ -371,7 +384,13 @@ export default function ContentPage() {
   const daysInMonth = getDaysInMonth(currentMonth);
   const firstDayOfWeek = getDay(startOfMonth(currentMonth));
 
-  const filteredPosts = (posts ?? []).filter((p) => {
+  const filteredPosts = (posts ?? []).filter((p: any) => {
+    if (p.clientId && activeClientIds.size > 0 && !activeClientIds.has(p.clientId)) {
+      return false;
+    }
+    if (p.clientStatus && !isClientActiveRecord(p)) {
+      return false;
+    }
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (

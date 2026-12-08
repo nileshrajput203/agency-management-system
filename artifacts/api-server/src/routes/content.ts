@@ -89,6 +89,8 @@ const CONTENT_COLUMNS = {
   shootDate: contentPostsTable.shootDate,
   clientId: contentPostsTable.clientId,
   clientName: clientsTable.companyName,
+  clientStatus: clientsTable.status,
+  clientCategory: clientsTable.category,
   title: contentPostsTable.title,
   script: contentPostsTable.script,
   ideation: contentPostsTable.ideation,
