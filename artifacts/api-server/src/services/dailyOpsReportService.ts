@@ -1,11 +1,13 @@
 import { db } from "@workspace/db";
 import {
+  attendanceTable,
   tasksTable,
   taskEventsTable,
   projectsTable,
   clientsTable,
   usersTable,
   contentPostsTable,
+  shootsTable,
   dailyOpsReportsTable,
   dailyOpsSettingsTable,
 } from "@workspace/db/schema";
@@ -100,8 +102,8 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
   const cutoffUtc = resolveZonedDateTime(reportingDate, cutoffTime, timezone);
   const approachingLimitUtc = new Date(cutoffUtc.getTime() + 48 * 60 * 60 * 1000);
 
-  // Load non-deleted tasks, active projects, clients, users, content posts, and events up to cutoff
-  const [allTasks, allProjects, allClients, allUsers, allPosts, dayEvents, allTaskEventIds] =
+  // Load non-deleted tasks, active projects, clients, users, content posts, attendance, shoots, and events up to cutoff
+  const [allTasks, allProjects, allClients, allUsers, allPosts, dayAttendance, dayShoots, dayEvents, allTaskEventIds] =
     await Promise.all([
       db.select().from(tasksTable).where(isNull(tasksTable.deletedAt)),
       db.select().from(projectsTable).where(isNull(projectsTable.deletedAt)),
@@ -116,6 +118,8 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
         isActive: usersTable.isActive,
       }).from(usersTable),
       db.select().from(contentPostsTable),
+      db.select().from(attendanceTable).where(eq(attendanceTable.date, reportingDate)),
+      db.select().from(shootsTable).where(eq(shootsTable.shootDate, reportingDate)),
       db
         .select()
         .from(taskEventsTable)
@@ -402,59 +406,222 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
     };
   });
 
-  // Format consolidated management report
-  const consolidatedLines = [
-    `📊 BLINKBEYOND DAILY OPERATIONS REPORT`,
-    `📅 Date: ${reportingDate} (Cutoff: ${cutoffTime} ${timezone})`,
-    ``,
-    `🏢 AGENCY SUMMARY`,
-    `• Completed Today: ${agencyMetrics.completedToday}`,
-    `• Started Today: ${agencyMetrics.startedToday}`,
-    `• Reopened Today: ${agencyMetrics.reopenedToday}`,
-    `• In Progress: ${agencyMetrics.inProgress}`,
-    `• Pending / To-Do: ${agencyMetrics.pending}`,
-    `• Overdue at Cutoff: ${agencyMetrics.overdueAtCutoff}`,
-    `• Blocked: ${agencyMetrics.blocked}`,
-    `• Awaiting Approval: ${agencyMetrics.awaitingApproval}`,
-    `• Missing Task Owner: ${agencyMetrics.missingOwner}`,
-    `• Approaching Deadlines (48h): ${agencyMetrics.approachingDeadlines}`,
-    ``,
-    `👥 EMPLOYEE SUMMARY`,
-    ...employeeMetrics.map(
-      (e) =>
-        `• ${e.employeeName}: Done=${e.completedByEmployeeToday} | InProg=${e.inProgress} | Pending=${e.pending} | Overdue=${e.overdue} | Blocked=${e.blocked}`
-    ),
-    ``,
-    `🤝 CLIENT SUMMARY`,
-    ...clientMetrics
-      .filter((c) => c.activeProjects > 0 || c.remainingTasks > 0 || c.completedToday > 0)
-      .slice(0, 15)
-      .map(
-        (c) =>
-          `• ${c.clientName}: Projects=${c.activeProjects} | Done=${c.completedToday} | Remaining=${c.remainingTasks} | Overdue=${c.overdueDeliverables} | Approvals=${c.pendingApprovals}`
-      ),
-  ];
+  // ── Short, Plain-English Management & Telegram Brief ─────────────────────────
+  const tomorrowDateObj = new Date(`${reportingDate}T00:00:00Z`);
+  tomorrowDateObj.setUTCDate(tomorrowDateObj.getUTCDate() + 1);
+  const tomorrowDate = tomorrowDateObj.toISOString().slice(0, 10);
 
-  if (agencyMetrics.overdueAtCutoff > 0 || agencyMetrics.blocked > 0 || agencyMetrics.missingOwner > 0) {
-    consolidatedLines.push(``, `⚠️ MANAGEMENT ATTENTION REQUIRED`);
-    if (agencyMetrics.overdueAtCutoff > 0) consolidatedLines.push(`• ${agencyMetrics.overdueAtCutoff} task(s) overdue at cutoff`);
-    if (agencyMetrics.blocked > 0) consolidatedLines.push(`• ${agencyMetrics.blocked} task(s) currently blocked`);
-    if (agencyMetrics.missingOwner > 0) consolidatedLines.push(`• ${agencyMetrics.missingOwner} active task(s) without an assigned owner`);
-    if (delayedProjects.length > 0) consolidatedLines.push(`• ${delayedProjects.length} project(s) with significant delays`);
+  // 1. Attendance snapshot (exclude SUPER_ADMIN / CLIENT / inactive users)
+  const staffUsers = allUsers.filter((u) => {
+    if (u.isActive === false) return false;
+    const sr = String(u.systemRole || "").toUpperCase();
+    return sr !== "SUPER_ADMIN" && sr !== "CLIENT";
+  });
+  const attByUser = new Map(dayAttendance.map((a) => [a.userId, a]));
+  const presentList: string[] = [];
+  const shootList: string[] = [];
+  const wfhList: string[] = [];
+  const absentList: string[] = [];
+
+  const shootCrewSet = new Set<string>();
+  const shootCrewNameSet = new Set<string>();
+  for (const s of dayShoots) {
+    if (String(s.status || "").toUpperCase() === "CANCELLED") continue;
+    if (Array.isArray(s.crewAssignees)) {
+      for (const c of s.crewAssignees) {
+        const val = String(c);
+        shootCrewSet.add(val);
+        const uName = userMap.get(val)?.name;
+        if (uName) shootCrewNameSet.add(uName);
+        else shootCrewNameSet.add(val);
+      }
+    }
   }
 
-  const employeeReports = employeeMetrics.map((e) => ({
+  for (const u of staffUsers) {
+    const att = attByUser.get(u.id);
+    const st = String(att?.status || "").toUpperCase();
+    const wm = String(att?.workMode || "").toUpperCase();
+    if (shootCrewSet.has(u.id) || wm === "CLIENT_SHOOT") {
+      shootList.push(u.name);
+      presentList.push(u.name);
+    } else if (att && ["PRESENT", "LATE", "HALF_DAY"].includes(st)) {
+      presentList.push(u.name);
+      if (wm === "WFH") wfhList.push(u.name);
+    } else {
+      absentList.push(u.name);
+    }
+  }
+
+  // 2. Assigned-only employee progress (skip people with zero assigned/completed work)
+  const activeAssignedEmployees = employeeMetrics.filter(
+    (e) =>
+      e.completedByEmployeeToday > 0 ||
+      e.assignedTasksCompletedToday > 0 ||
+      e.inProgress > 0 ||
+      e.pending > 0 ||
+      e.overdue > 0 ||
+      e.blocked > 0
+  );
+
+  // 3. Content readiness (3-day-prior due date) & upload status
+  const READY_STATUSES = new Set([
+    "ADMIN_APPROVED",
+    "CLIENT_APPROVED",
+    "SCHEDULED",
+    "PUBLISHED",
+    "POSTED",
+    "COMPLETED",
+  ]);
+  const UPLOADED_STATUSES = new Set(["PUBLISHED", "POSTED", "COMPLETED"]);
+
+  const contentDueToday = allPosts.filter(
+    (p) => String(p.taskDueDate || "").slice(0, 10) === reportingDate
+  );
+  const contentDueTodayReady = contentDueToday.filter(
+    (p) => READY_STATUSES.has(String(p.status || "").toUpperCase()) || p.finalUploadStatus === "UPLOADED" || Boolean(p.assetsLink)
+  );
+  const contentDueTodayPending = contentDueToday.filter(
+    (p) => !READY_STATUSES.has(String(p.status || "").toUpperCase()) && p.finalUploadStatus !== "UPLOADED" && !p.assetsLink
+  );
+
+  const uploadsToday = allPosts.filter(
+    (p) => String(p.scheduledAt || "").slice(0, 10) === reportingDate
+  );
+  const uploadsTodayDone = uploadsToday.filter((p) =>
+    UPLOADED_STATUSES.has(String(p.status || "").toUpperCase())
+  );
+  const uploadsTodayPending = uploadsToday.filter(
+    (p) => !UPLOADED_STATUSES.has(String(p.status || "").toUpperCase())
+  );
+
+  const contentDueTomorrow = allPosts.filter(
+    (p) =>
+      String(p.taskDueDate || "").slice(0, 10) === tomorrowDate &&
+      !READY_STATUSES.has(String(p.status || "").toUpperCase())
+  );
+  const uploadsTomorrow = allPosts.filter(
+    (p) => String(p.scheduledAt || "").slice(0, 10) === tomorrowDate
+  );
+
+  // 4. Lagging items & actionable fixes
+  const laggingItems: string[] = [];
+  for (const p of uploadsTodayPending.slice(0, 3)) {
+    const clientName = p.clientId ? clientMap.get(p.clientId)?.companyName : null;
+    const ownerName = p.publisherId
+      ? userMap.get(p.publisherId)?.name
+      : p.assigneeId
+        ? userMap.get(p.assigneeId)?.name
+        : "Unassigned";
+    laggingItems.push(
+      `• Upload pending today: ${clientName ? `${clientName} — ` : ""}${p.title} (${ownerName}) -> Remind to upload & mark posted.`
+    );
+  }
+  for (const p of contentDueTodayPending.slice(0, 3)) {
+    const clientName = p.clientId ? clientMap.get(p.clientId)?.companyName : null;
+    const ownerName = p.assigneeId ? userMap.get(p.assigneeId)?.name : "Unassigned";
+    const onShoot = p.assigneeId && shootCrewSet.has(p.assigneeId);
+    const fix = onShoot
+      ? `${ownerName} is on shoot — shift to a free editor`
+      : `Follow up with ${ownerName} to finish today`;
+    laggingItems.push(
+      `• Content due today (${p.scheduledAt || "upcoming"} post): ${clientName ? `${clientName} — ` : ""}${p.title} -> ${fix}.`
+    );
+  }
+  if (laggingItems.length < 4 && agencyMetrics.overdueTaskItems.length > 0) {
+    for (const ot of agencyMetrics.overdueTaskItems.slice(0, 4 - laggingItems.length)) {
+      const ownerName = ot.assigneeName || "Unassigned";
+      const onShoot = shootCrewNameSet.has(ownerName);
+      const fix =
+        ownerName === "Unassigned"
+          ? "Assign an owner"
+          : onShoot
+            ? `${ownerName} is on shoot — reassign if urgent`
+            : `Check in with ${ownerName}`;
+      laggingItems.push(`• Delayed: ${ot.title} (${ownerName}) -> ${fix}.`);
+    }
+  }
+
+  const totalLaggingCount =
+    uploadsTodayPending.length + contentDueTodayPending.length + agencyMetrics.overdueAtCutoff;
+  const dayStatusLine =
+    totalLaggingCount === 0
+      ? `✅ Smooth day — assigned work is on track.`
+      : `⚠️ Needs attention — ${totalLaggingCount} item(s) lagging or pending today.`;
+
+  const consolidatedLines: string[] = [
+    `📋 BlinkBeyond Daily Update — ${reportingDate}`,
+    dayStatusLine,
+    `• Finished today: ${agencyMetrics.completedToday} | Working on: ${agencyMetrics.inProgress}`,
+    ``,
+    `👥 Attendance (${presentList.length}/${staffUsers.length} present)`,
+  ];
+
+  if (staffUsers.length === 0) {
+    consolidatedLines.push(`• No staff accounts found.`);
+  } else {
+    const attParts: string[] = [];
+    if (presentList.length > 0) attParts.push(`Present: ${presentList.length}`);
+    if (wfhList.length > 0) attParts.push(`WFH: ${wfhList.join(", ")}`);
+    if (shootList.length > 0) attParts.push(`On Shoot: ${shootList.join(", ")}`);
+    consolidatedLines.push(`• ${attParts.join(" | ") || "No check-ins yet"}`);
+    if (absentList.length > 0 && absentList.length <= 8) {
+      consolidatedLines.push(`• Not checked in / Leave: ${absentList.join(", ")}`);
+    } else if (absentList.length > 8) {
+      consolidatedLines.push(`• Not checked in / Leave: ${absentList.length} staff`);
+    }
+  }
+
+  consolidatedLines.push(``, `🧑‍💻 Assigned Team Progress`);
+  if (activeAssignedEmployees.length === 0) {
+    consolidatedLines.push(`• No tasks assigned to team members right now.`);
+  } else {
+    for (const e of activeAssignedEmployees) {
+      const bits: string[] = [];
+      if (e.completedByEmployeeToday > 0) bits.push(`${e.completedByEmployeeToday} done today`);
+      if (e.inProgress > 0) bits.push(`${e.inProgress} in progress`);
+      if (e.pending > 0) bits.push(`${e.pending} to do`);
+      if (e.overdue > 0) bits.push(`${e.overdue} lagging`);
+      const icon = e.overdue > 0 || e.blocked > 0 ? "⚠️" : e.completedByEmployeeToday > 0 && e.pending === 0 && e.inProgress === 0 ? "✅" : "⏳";
+      consolidatedLines.push(`${icon} ${e.employeeName}: ${bits.join(", ")}`);
+    }
+  }
+
+  if (contentDueToday.length > 0 || uploadsToday.length > 0 || contentDueTomorrow.length > 0 || uploadsTomorrow.length > 0) {
+    consolidatedLines.push(``, `🎬 Content & Upload Reminders`);
+    if (contentDueToday.length > 0) {
+      consolidatedLines.push(
+        `• Ready today (3-day rule): ${contentDueTodayReady.length}/${contentDueToday.length} ready${contentDueTodayPending.length > 0 ? ` (${contentDueTodayPending.length} still building)` : " ✅"}`
+      );
+    }
+    if (uploadsToday.length > 0) {
+      consolidatedLines.push(
+        `• Today's uploads: ${uploadsTodayDone.length}/${uploadsToday.length} posted${uploadsTodayPending.length > 0 ? ` (${uploadsTodayPending.length} pending upload)` : " ✅"}`
+      );
+    }
+    if (contentDueTomorrow.length > 0 || uploadsTomorrow.length > 0) {
+      const remBits: string[] = [];
+      if (contentDueTomorrow.length > 0) remBits.push(`${contentDueTomorrow.length} content to finish`);
+      if (uploadsTomorrow.length > 0) remBits.push(`${uploadsTomorrow.length} scheduled upload(s)`);
+      consolidatedLines.push(`• Tomorrow's reminder: ${remBits.join(" & ")}`);
+    }
+  }
+
+  if (laggingItems.length > 0) {
+    consolidatedLines.push(``, `🔧 Lagging & What To Do`, ...laggingItems);
+  } else {
+    consolidatedLines.push(``, `✨ Everything is on track — no blockers.`);
+  }
+
+  const employeeReports = activeAssignedEmployees.map((e) => ({
     employeeId: e.employeeId,
     employeeName: e.employeeName,
     metrics: e,
     reportText: [
-      `👤 ${e.employeeName} (${e.department}) — ${reportingDate}`,
-      `• Completed by Employee Today: ${e.completedByEmployeeToday} (Assigned Completed: ${e.assignedTasksCompletedToday})`,
-      `• In Progress: ${e.inProgress} | Pending: ${e.pending} | Overdue: ${e.overdue} | Blocked: ${e.blocked} | Awaiting Approval: ${e.awaitingApproval}`,
-      e.completedTasks.length > 0 ? `✅ Completed: ${e.completedTasks.map((t) => t.title).join(", ")}` : `✅ Completed: None`,
-      e.overdueTasks.length > 0 ? `⏰ Overdue: ${e.overdueTasks.map((t) => t.title).join(", ")}` : ``,
-      e.blockedTasks.length > 0 ? `⛔ Blocked: ${e.blockedTasks.map((t) => t.title).join(", ")}` : ``,
-      e.activityLines.length > 0 ? `📝 Activity: ${e.activityLines.slice(0, 4).join("; ")}` : ``,
+      `👤 ${e.employeeName} — ${reportingDate}`,
+      `• Done today: ${e.completedByEmployeeToday} | In progress: ${e.inProgress} | To do: ${e.pending}${e.overdue > 0 ? ` | Lagging: ${e.overdue}` : ""}`,
+      e.completedTasks.length > 0 ? `✅ Finished: ${e.completedTasks.map((t) => t.title).join(", ")}` : ``,
+      e.overdueTasks.length > 0 ? `⚠️ Lagging: ${e.overdueTasks.map((t) => t.title).join(", ")}` : ``,
     ]
       .filter(Boolean)
       .join("\n"),

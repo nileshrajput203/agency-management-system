@@ -250,7 +250,7 @@ export async function deliverDailyOpsReport(
       if (r.receiveConsolidated) {
         payloads.push({ type: "CONSOLIDATED", text: report.consolidatedText });
       }
-      if (r.receiveEmployeeReports && empSectionText) {
+      if (r.receiveEmployeeReports && empSectionText && ch !== "TELEGRAM") {
         payloads.push({ type: "EMPLOYEE_GROUPED", text: empSectionText });
       }
 
