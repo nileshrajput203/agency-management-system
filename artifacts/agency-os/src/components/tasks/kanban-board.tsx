@@ -88,7 +88,7 @@ function SortableTask({
       style={style}
       {...attributes}
       {...listeners}
-      className="rounded-lg border bg-card p-3 shadow-sm cursor-grab active:cursor-grabbing hover:shadow-md transition-shadow relative"
+      className="rounded-lg border bg-card p-3 shadow-sm cursor-pointer hover:shadow-md transition-shadow relative"
     >
       <p className="text-sm font-medium leading-snug pr-8">{task.title}</p>
       <p className="text-xs text-muted-foreground mt-1">{task.project.name}</p>

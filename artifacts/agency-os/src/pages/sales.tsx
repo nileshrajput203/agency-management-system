@@ -88,8 +88,8 @@ function SortableLeadCard({
       className={cn(
         "bg-card border border-border rounded-lg p-3 shadow-sm group select-none",
         isDragOverlay
-          ? "cursor-grabbing shadow-lg opacity-90"
-          : "cursor-grab active:cursor-grabbing hover:shadow-md transition-all",
+          ? "cursor-pointer shadow-lg opacity-90"
+          : "cursor-pointer hover:shadow-md transition-all",
         isDragging && "ring-1 ring-primary/20",
       )}
     >

@@ -635,7 +635,7 @@ export function AdminTasksView() {
                             onDragStart={() => setDragging(task.id)}
                             onDragEnd={() => setDragging(null)}
                             className={cn(
-                              "bg-card rounded-lg border p-3 shadow-xs cursor-grab active:cursor-grabbing group space-y-2 transition-shadow hover:shadow-sm relative",
+                              "bg-card rounded-lg border p-3 shadow-xs cursor-pointer group space-y-2 transition-shadow hover:shadow-sm relative",
                               isOverdue ? "border-rose-300 bg-rose-50/50 dark:bg-rose-950/10 border-l-[3px] border-l-rose-400" : "border-border"
                             )}
                           >
