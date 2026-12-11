@@ -630,6 +630,10 @@ export async function approveAndExecuteBatch(params: {
         });
       }
     }
+    await db
+      .update(workflowOutboxTable)
+      .set({ status: "PROCESSED", processedAt: new Date() })
+      .where(and(eq(workflowOutboxTable.status, "PENDING"), eq(workflowOutboxTable.eventType, "AI_TASK_ASSIGNED")));
   } catch {
     // Non-blocking notification
   }

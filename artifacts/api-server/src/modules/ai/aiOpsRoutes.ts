@@ -25,6 +25,7 @@ import {
 import { recomputeEmployeeIntelligenceProfiles } from "./employeeIntelligenceService";
 import { searchAgencyMemory } from "./aiMemoryService";
 import { getAiBusinessInsights } from "./aiBusinessIntelligence";
+import { evaluateActiveWorkflowRules } from "./aiWorkflowEvaluator";
 
 const router = Router();
 
@@ -301,6 +302,15 @@ router.patch(
       .returning();
     if (!updated) throw createError("Rule not found", 404);
     res.json(updated);
+  })
+);
+
+router.post(
+  "/rules/evaluate",
+  asyncHandler(async (req: any, res) => {
+    assertAiManager(req);
+    const result = await evaluateActiveWorkflowRules();
+    res.json(result);
   })
 );
 

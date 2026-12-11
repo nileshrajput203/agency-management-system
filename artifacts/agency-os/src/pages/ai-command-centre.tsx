@@ -485,7 +485,26 @@ export default function AiCommandCentrePage() {
           </div>
 
           <div className="bg-card rounded-xl border p-4 space-y-3">
-            <h2 className="font-semibold text-sm">AI Workflow Automation Rules</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-sm">AI Workflow Automation Rules</h2>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const res = await aiApi("/rules/evaluate", "POST", {});
+                    alert(`Evaluated ${res.evaluatedRules} rule(s); ${res.alertsTriggered} alert(s) triggered.`);
+                    await loadAll();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded border text-xs font-medium hover:bg-accent"
+              >
+                Run Rules Now
+              </button>
+            </div>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
