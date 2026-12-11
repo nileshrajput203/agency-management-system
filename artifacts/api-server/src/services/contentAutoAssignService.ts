@@ -1,5 +1,6 @@
 import { db } from "@workspace/db";
 import {
+  clientsTable,
   contentPostsTable,
   projectsTable,
   shootsTable,
@@ -286,6 +287,13 @@ export async function autoAssignMonthContentPosts(params: {
   });
 
   const projectByClient = new Map<string, string | null>();
+  const clientNameById = new Map<string, string>();
+  const clientRows = await db
+    .select({ id: clientsTable.id, companyName: clientsTable.companyName })
+    .from(clientsTable);
+  for (const c of clientRows) {
+    if (c.companyName) clientNameById.set(c.id, c.companyName);
+  }
   const assignments: Array<{
     postId: string;
     title: string;
@@ -325,10 +333,15 @@ export async function autoAssignMonthContentPosts(params: {
         }
       }
 
+      const clientName = post.clientId ? clientNameById.get(post.clientId) : undefined;
+      const taskTitle = clientName
+        ? `[Content - ${clientName}] ${post.title || "Social Media Post"}`
+        : `[Content] ${post.title || "Social Media Post"}`;
+
       const [task] = await db
         .insert(tasksTable)
         .values({
-          title: `[Content] ${post.title || "Social Media Post"}`,
+          title: taskTitle,
           projectId,
           assigneeId: chosen.id,
           dueDate: dueStr

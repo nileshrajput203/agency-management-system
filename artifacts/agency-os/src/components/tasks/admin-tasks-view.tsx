@@ -346,6 +346,7 @@ export function AdminTasksView() {
       return (
         t.title?.toLowerCase().includes(q) ||
         (t as any).assigneeName?.toLowerCase().includes(q) ||
+        (t as any).clientName?.toLowerCase().includes(q) ||
         (t as any).projectName?.toLowerCase().includes(q) ||
         (t as any).subprojectName?.toLowerCase().includes(q)
       );
@@ -372,6 +373,7 @@ export function AdminTasksView() {
       return (
         t.title?.toLowerCase().includes(q) ||
         (t as any).assigneeName?.toLowerCase().includes(q) ||
+        (t as any).clientName?.toLowerCase().includes(q) ||
         (t as any).projectName?.toLowerCase().includes(q) ||
         (t as any).subprojectName?.toLowerCase().includes(q)
       );
@@ -387,6 +389,7 @@ export function AdminTasksView() {
       return (
         t.title?.toLowerCase().includes(q) ||
         (t as any).assigneeName?.toLowerCase().includes(q) ||
+        (t as any).clientName?.toLowerCase().includes(q) ||
         (t as any).projectName?.toLowerCase().includes(q) ||
         (t as any).subprojectName?.toLowerCase().includes(q)
       );
@@ -672,9 +675,16 @@ export function AdminTasksView() {
                               </div>
                             </div>
 
-                            {task.projectName && (
+                            {((task as any).clientName || task.projectName) && (
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="text-[11px] text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded inline-block">{task.projectName}</p>
+                                {(task as any).clientName && (
+                                  <span className="text-[11px] font-semibold text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded inline-block">
+                                    {(task as any).clientName}
+                                  </span>
+                                )}
+                                {task.projectName && (
+                                  <p className="text-[11px] text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded inline-block">{task.projectName}</p>
+                                )}
                                 {(task as any).subprojectName && (
                                   <span className="text-[10px] text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded font-medium inline-flex items-center gap-0.5">
                                     ↳ {(task as any).subprojectName}

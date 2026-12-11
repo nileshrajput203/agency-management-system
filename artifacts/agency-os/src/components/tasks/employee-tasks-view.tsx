@@ -246,6 +246,7 @@ export function EmployeeTasksView() {
       const q = searchQuery.toLowerCase();
       return (
         t.title?.toLowerCase().includes(q) ||
+        (t as any).clientName?.toLowerCase().includes(q) ||
         (t as any).projectName?.toLowerCase().includes(q) ||
         (t as any).subprojectName?.toLowerCase().includes(q)
       );
@@ -264,6 +265,7 @@ export function EmployeeTasksView() {
       const q = searchQuery.toLowerCase();
       return (
         t.title?.toLowerCase().includes(q) ||
+        (t as any).clientName?.toLowerCase().includes(q) ||
         (t as any).projectName?.toLowerCase().includes(q) ||
         (t as any).subprojectName?.toLowerCase().includes(q)
       );
@@ -364,6 +366,11 @@ export function EmployeeTasksView() {
                             <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", pc.className)}>
                               {pc.label}
                             </Badge>
+                            {(task as any).clientName && (
+                              <Badge className="text-[10px] px-1.5 py-0 font-semibold bg-primary/10 text-primary border-primary/20 hover:bg-primary/15">
+                                {(task as any).clientName}
+                              </Badge>
+                            )}
                             {task.projectName && (
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-medium">

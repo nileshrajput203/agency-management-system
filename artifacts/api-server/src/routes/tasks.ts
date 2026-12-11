@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { tasksTable, projectsTable, subprojectsTable, usersTable, contentPostsTable, fileAttachmentsTable, taskDependenciesTable, taskChecklistsTable, taskEventsTable } from "@workspace/db/schema";
+import { tasksTable, projectsTable, subprojectsTable, usersTable, contentPostsTable, clientsTable, fileAttachmentsTable, taskDependenciesTable, taskChecklistsTable, taskEventsTable } from "@workspace/db/schema";
 import { and, eq, or, sql, desc, asc, isNull, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { asyncHandler } from "../lib/asyncHandler";
@@ -128,6 +128,7 @@ router.get("/", requirePermission("tasks.view"), asyncHandler(async (req, res) =
       priority: tasksTable.priority,
       projectId: tasksTable.projectId,
       projectName: projectsTable.name,
+      clientName: clientsTable.companyName,
       subprojectId: tasksTable.subprojectId,
       subprojectName: subprojectsTable.name,
       assigneeId: tasksTable.assigneeId,
@@ -156,6 +157,8 @@ router.get("/", requirePermission("tasks.view"), asyncHandler(async (req, res) =
     })
     .from(tasksTable)
     .leftJoin(projectsTable, eq(tasksTable.projectId, projectsTable.id))
+    .leftJoin(contentPostsTable, eq(contentPostsTable.linkedTaskId, tasksTable.id))
+    .leftJoin(clientsTable, sql`${clientsTable.id} = COALESCE(${projectsTable.clientId}, ${contentPostsTable.clientId})`)
     .leftJoin(subprojectsTable, eq(tasksTable.subprojectId, subprojectsTable.id))
     .leftJoin(usersTable, eq(tasksTable.assigneeId, usersTable.id))
     .leftJoin(requesterTable, eq(tasksTable.requestedBy, requesterTable.id))
@@ -335,6 +338,7 @@ router.get("/:id", requirePermission("tasks.view"), asyncHandler(async (req, res
       priority: tasksTable.priority,
       projectId: tasksTable.projectId,
       projectName: projectsTable.name,
+      clientName: clientsTable.companyName,
       subprojectId: tasksTable.subprojectId,
       subprojectName: subprojectsTable.name,
       assigneeId: tasksTable.assigneeId,
@@ -363,6 +367,8 @@ router.get("/:id", requirePermission("tasks.view"), asyncHandler(async (req, res
     })
     .from(tasksTable)
     .leftJoin(projectsTable, eq(tasksTable.projectId, projectsTable.id))
+    .leftJoin(contentPostsTable, eq(contentPostsTable.linkedTaskId, tasksTable.id))
+    .leftJoin(clientsTable, sql`${clientsTable.id} = COALESCE(${projectsTable.clientId}, ${contentPostsTable.clientId})`)
     .leftJoin(subprojectsTable, eq(tasksTable.subprojectId, subprojectsTable.id))
     .leftJoin(usersTable, eq(tasksTable.assigneeId, usersTable.id))
     .leftJoin(requesterTable, eq(tasksTable.requestedBy, requesterTable.id))

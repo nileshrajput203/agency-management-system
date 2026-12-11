@@ -249,9 +249,15 @@ router.post("/", requirePermission("content.create"), asyncHandler(async (req, r
       const [clientProject] = sanitized.clientId
         ? await db.select({ id: projectsTable.id }).from(projectsTable).where(eq(projectsTable.clientId, sanitized.clientId)).limit(1)
         : [];
+      const [clientRow] = sanitized.clientId
+        ? await db.select({ companyName: clientsTable.companyName }).from(clientsTable).where(eq(clientsTable.id, sanitized.clientId)).limit(1)
+        : [];
+      const linkedTaskTitle = clientRow?.companyName
+        ? `[Content - ${clientRow.companyName}] ${sanitized.title || "Social Media Post"}`
+        : `[Content] ${sanitized.title || "Social Media Post"}`;
 
       const [task] = await db.insert(tasksTable).values({
-        title: `[Content] ${sanitized.title || "Social Media Post"}`,
+        title: linkedTaskTitle,
         projectId: clientProject?.id || null,
         assigneeId: effectiveAssignee,
         dueDate: (sanitized.taskDueDate || sanitized.shootDate || sanitized.scheduledAt)
