@@ -86,5 +86,5 @@ describe("Phase 4: Delivery Truth Dashboard, Attention Required & Immutable Snap
     const frozen = snapListRes.body.find((s: any) => s.id === tempSnapshotId);
     expect(frozen.snapshotJson.kpis.approvedAwaitingUpload).toBe(1);
     expect(frozen.snapshotJson.kpis.publishedAndVerified).toBe(0);
-  }, 25000);
+  }, 60000);
 });

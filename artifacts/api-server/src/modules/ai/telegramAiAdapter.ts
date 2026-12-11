@@ -10,6 +10,7 @@ import {
   approveAndExecuteBatch,
   processAiConversationMessage,
 } from "./aiOrchestrator";
+import { transcribeTelegramVoice } from "./voiceTranscriptionService";
 
 let telegramOffset = 0;
 let pollingTimer: NodeJS.Timeout | null = null;
@@ -125,12 +126,25 @@ export async function handleTelegramUpdate(update: any): Promise<{ handled: bool
     }
   }
 
-  // 2. Handle text messages / commands
+  // 2. Handle text or voice messages / commands
   const msg = update?.message;
-  if (!msg || !msg.text) return { handled: false };
+  if (!msg) return { handled: false };
 
   const chatId = String(msg.chat?.id || "");
-  const rawText = String(msg.text || "").trim();
+  let rawText = String(msg.text || "").trim();
+
+  if (!rawText && (msg.voice?.file_id || msg.audio?.file_id)) {
+    const auth = await resolveAuthorizedTelegramManager(chatId);
+    if (!auth) return { handled: false };
+    const tr = await transcribeTelegramVoice(msg.voice?.file_id || msg.audio?.file_id);
+    if (!tr.ok || !tr.transcript) {
+      await tgCall("sendMessage", { chat_id: chatId, text: `🎙️ ${tr.error}` });
+      return { handled: true, action: "voice_unconfigured" };
+    }
+    rawText = tr.transcript;
+  }
+
+  if (!rawText) return { handled: false };
   const cleanText = rawText.replace(/@BBmanagementbot/gi, "").trim();
 
   // Ignore bare /start command

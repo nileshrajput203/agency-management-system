@@ -198,6 +198,19 @@ export const aiMemoryTable = pgTable(
   ]
 );
 
+export const aiWorkflowRulesTable = pgTable("ai_workflow_rules", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  triggerEvent: text("trigger_event").notNull(), // SHOOT_COMPLETED | DEADLINE_RISK_48H | BATCH_EXECUTED | DAILY_CUTOFF
+  conditionText: text("condition_text").notNull(),
+  actionText: text("action_text").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export type AiSettings = typeof aiSettingsTable.$inferSelect;
 export type AiConversation = typeof aiConversationsTable.$inferSelect;
 export type AiMessage = typeof aiMessagesTable.$inferSelect;
@@ -206,3 +219,4 @@ export type AiActionBatch = typeof aiActionBatchesTable.$inferSelect;
 export type AiActionBatchItem = typeof aiActionBatchItemsTable.$inferSelect;
 export type AiExecution = typeof aiExecutionsTable.$inferSelect;
 export type AiMemory = typeof aiMemoryTable.$inferSelect;
+export type AiWorkflowRule = typeof aiWorkflowRulesTable.$inferSelect;

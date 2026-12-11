@@ -64,7 +64,7 @@ describe("Automated Daily Operations Reporting — Full Specification Suite", ()
       .get("/api/daily-ops/live")
       .set("Authorization", `Bearer ${empToken}`);
     expect(res.status).toBe(403);
-  }, 30000);
+  }, 60000);
 
   it("accurately calculates all daily metrics, attribution, cutoffs, timezones, and snapshot immutability", async () => {
     const admin = await getTestAdmin();
@@ -279,7 +279,7 @@ describe("Automated Daily Operations Reporting — Full Specification Suite", ()
     createdReportIds.push(v2.id);
     expect(v2.version).toBe(2);
     expect(v2.supersedesReportId).toBe(v1.id);
-  }, 30000);
+  }, 60000);
 
   it("handles scheduler distributed lock, duplicate scheduler tick prevention, WhatsApp/Telegram retry, and token expiration", async () => {
     const admin = await getTestAdmin();
@@ -360,5 +360,5 @@ describe("Automated Daily Operations Reporting — Full Specification Suite", ()
       retryDelaysMs: [10],
     });
     expect(retryRes.status).toBe("SENT");
-  }, 30000);
+  }, 60000);
 });

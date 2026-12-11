@@ -36,11 +36,14 @@ async function aiApi(path: string, method = "GET", body?: any) {
 }
 
 export default function AiCommandCentrePage() {
-  const [tab, setTab] = useState<"chat" | "batches" | "profiles" | "memory">("chat");
+  const [tab, setTab] = useState<"chat" | "batches" | "profiles" | "insights" | "memory">("chat");
   const [statusData, setStatusData] = useState<any>(null);
   const [batches, setBatches] = useState<any[]>([]);
   const [profiles, setProfiles] = useState<any[]>([]);
   const [memories, setMemories] = useState<any[]>([]);
+  const [insights, setInsights] = useState<any>(null);
+  const [rules, setRules] = useState<any[]>([]);
+  const [newRule, setNewRule] = useState({ name: "", triggerEvent: "DEADLINE_RISK_48H", conditionText: "", actionText: "" });
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Array<{ role: string; content: string; providerUsed?: string; modelUsed?: string }>>([
     {
@@ -57,16 +60,20 @@ export default function AiCommandCentrePage() {
 
   const loadAll = async () => {
     try {
-      const [st, b, p, m] = await Promise.all([
+      const [st, b, p, m, ins, r] = await Promise.all([
         aiApi("/status"),
         aiApi("/batches"),
         aiApi("/employee-intelligence"),
         aiApi("/memory"),
+        aiApi("/insights"),
+        aiApi("/rules"),
       ]);
       setStatusData(st);
       setBatches(Array.isArray(b) ? b : []);
       setProfiles(Array.isArray(p) ? p : []);
       setMemories(Array.isArray(m) ? m : []);
+      setInsights(ins);
+      setRules(Array.isArray(r) ? r : []);
     } catch {
       // Non-blocking
     }
@@ -211,6 +218,7 @@ export default function AiCommandCentrePage() {
           { id: "chat", label: "AI COO Chat", icon: Bot },
           { id: "batches", label: `Assignment Studio (${batches.filter((b) => b.status === "PENDING_APPROVAL").length})`, icon: Play },
           { id: "profiles", label: "Employee Intelligence", icon: Users },
+          { id: "insights", label: "Insights & Rules", icon: Sparkles },
           { id: "memory", label: "Agency Memory", icon: History },
         ].map((t) => {
           const Icon = t.icon;
@@ -430,6 +438,121 @@ export default function AiCommandCentrePage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {tab === "insights" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-card rounded-xl border p-4 space-y-3">
+            <h2 className="font-semibold text-sm">Client Health &amp; 72h Deliverable Risk</h2>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="p-2.5 rounded-lg bg-muted/40">
+                <div className="text-muted-foreground">Billed ({insights?.financials?.month})</div>
+                <div className="font-bold text-sm mt-0.5">₹{Number(insights?.financials?.billedThisMonth || 0).toLocaleString("en-IN")}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-muted/40">
+                <div className="text-muted-foreground">Expenses</div>
+                <div className="font-bold text-sm mt-0.5">₹{Number(insights?.financials?.spentThisMonth || 0).toLocaleString("en-IN")}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-muted/40">
+                <div className="text-muted-foreground">72h At-Risk Posts</div>
+                <div className="font-bold text-sm mt-0.5 text-amber-600">{insights?.bottleneckCount72h ?? 0}</div>
+              </div>
+            </div>
+            <div className="space-y-1.5 max-h-72 overflow-y-auto">
+              {(insights?.clientHealth || []).map((c: any) => (
+                <div key={c.clientId} className="flex items-center justify-between p-2 rounded border text-xs">
+                  <span className="font-medium">{c.companyName}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Overdue: {c.overdueTasks} • 72h Risk: {c.atRiskPosts72h}</span>
+                    <span
+                      className={cn(
+                        "px-2 py-0.5 rounded font-semibold",
+                        c.riskLevel === "HIGH"
+                          ? "bg-red-500/15 text-red-600"
+                          : c.riskLevel === "MEDIUM"
+                          ? "bg-amber-500/15 text-amber-600"
+                          : "bg-emerald-500/15 text-emerald-600"
+                      )}
+                    >
+                      {c.riskLevel}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-card rounded-xl border p-4 space-y-3">
+            <h2 className="font-semibold text-sm">AI Workflow Automation Rules</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                await aiApi("/rules", "POST", newRule);
+                setNewRule({ name: "", triggerEvent: "DEADLINE_RISK_48H", conditionText: "", actionText: "" });
+                await loadAll();
+                setBusy(false);
+              }}
+              className="grid grid-cols-2 gap-2 text-xs"
+            >
+              <input
+                type="text"
+                placeholder="Rule name"
+                value={newRule.name}
+                onChange={(e) => setNewRule({ ...newRule, name: e.target.value })}
+                required
+                className="px-2.5 py-1.5 rounded border bg-background"
+              />
+              <select
+                value={newRule.triggerEvent}
+                onChange={(e) => setNewRule({ ...newRule, triggerEvent: e.target.value })}
+                className="px-2.5 py-1.5 rounded border bg-background"
+              >
+                <option value="DEADLINE_RISK_48H">48h Deadline Risk</option>
+                <option value="SHOOT_COMPLETED">Shoot Completed</option>
+                <option value="DAILY_CUTOFF">7 PM Daily Cutoff</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Condition (e.g. Post in IDEA < 48h)"
+                value={newRule.conditionText}
+                onChange={(e) => setNewRule({ ...newRule, conditionText: e.target.value })}
+                required
+                className="px-2.5 py-1.5 rounded border bg-background col-span-2"
+              />
+              <input
+                type="text"
+                placeholder="Action (e.g. Notify Blinkbeyond management)"
+                value={newRule.actionText}
+                onChange={(e) => setNewRule({ ...newRule, actionText: e.target.value })}
+                required
+                className="px-2.5 py-1.5 rounded border bg-background col-span-2"
+              />
+              <button type="submit" disabled={busy} className="col-span-2 py-1.5 rounded bg-primary text-primary-foreground font-medium">
+                Add Workflow Rule
+              </button>
+            </form>
+            <div className="space-y-1.5">
+              {rules.map((r) => (
+                <div key={r.id} className="flex items-center justify-between p-2 rounded border text-xs">
+                  <div>
+                    <div className="font-semibold">{r.name} ({r.triggerEvent})</div>
+                    <div className="text-muted-foreground">{r.conditionText} → {r.actionText}</div>
+                  </div>
+                  <button
+                    onClick={async () => {
+                      await aiApi(`/rules/${r.id}`, "PATCH", { isActive: !r.isActive });
+                      await loadAll();
+                    }}
+                    className="px-2 py-1 rounded border text-[11px]"
+                  >
+                    {r.isActive ? "Active" : "Paused"}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

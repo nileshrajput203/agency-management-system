@@ -8,6 +8,7 @@ import {
   aiMemoryTable,
   aiMessagesTable,
   aiSettingsTable,
+  aiWorkflowRulesTable,
   auditLogsTable,
   usersTable,
 } from "@workspace/db/schema";
@@ -23,6 +24,7 @@ import {
 } from "./aiOrchestrator";
 import { recomputeEmployeeIntelligenceProfiles } from "./employeeIntelligenceService";
 import { searchAgencyMemory } from "./aiMemoryService";
+import { getAiBusinessInsights } from "./aiBusinessIntelligence";
 
 const router = Router();
 
@@ -243,6 +245,71 @@ router.get(
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const rows = await searchAgencyMemory(q);
     res.json(rows);
+  })
+);
+
+router.get(
+  "/insights",
+  asyncHandler(async (req: any, res) => {
+    assertAiManager(req);
+    const insights = await getAiBusinessInsights();
+    res.json(insights);
+  })
+);
+
+router.get(
+  "/rules",
+  asyncHandler(async (req: any, res) => {
+    assertAiManager(req);
+    const rows = await db.select().from(aiWorkflowRulesTable).orderBy(desc(aiWorkflowRulesTable.createdAt));
+    res.json(rows);
+  })
+);
+
+router.post(
+  "/rules",
+  asyncHandler(async (req: any, res) => {
+    assertAiManager(req);
+    const { name, triggerEvent = "DEADLINE_RISK_48H", conditionText, actionText } = req.body || {};
+    if (!name || !conditionText || !actionText) {
+      throw createError("name, conditionText, and actionText are required", 400);
+    }
+    const [created] = await db
+      .insert(aiWorkflowRulesTable)
+      .values({
+        id: crypto.randomUUID(),
+        name: String(name).trim(),
+        triggerEvent: String(triggerEvent),
+        conditionText: String(conditionText).trim(),
+        actionText: String(actionText).trim(),
+        isActive: true,
+        createdBy: req.userId || null,
+      })
+      .returning();
+    res.status(201).json(created);
+  })
+);
+
+router.patch(
+  "/rules/:id",
+  asyncHandler(async (req: any, res) => {
+    assertAiManager(req);
+    const [updated] = await db
+      .update(aiWorkflowRulesTable)
+      .set({ isActive: Boolean(req.body?.isActive) })
+      .where(eq(aiWorkflowRulesTable.id, String(req.params.id)))
+      .returning();
+    if (!updated) throw createError("Rule not found", 404);
+    res.json(updated);
+  })
+);
+
+router.delete(
+  "/rules/:id",
+  asyncHandler(async (req: any, res) => {
+    assertAiManager(req);
+    await db.delete(aiWorkflowRulesTable).where(eq(aiWorkflowRulesTable.id, String(req.params.id)));
+    res.json({ ok: true });
   })
 );
 

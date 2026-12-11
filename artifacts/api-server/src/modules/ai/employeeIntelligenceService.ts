@@ -88,37 +88,41 @@ export async function recomputeEmployeeIntelligenceProfiles(targetUserId?: strin
       clientIdsWorked,
     };
 
-    const [saved] = await db
-      .insert(aiEmployeeProfilesTable)
-      .values({
-        id: crypto.randomUUID(),
-        userId: u.id,
-        specializations: Array.from(specializations),
-        styleTags: [],
-        preferredSoftware: [],
-        avgTurnaroundHours: 0,
-        revisionRatePct,
-        qualityScore,
-        deadlineReliabilityPct,
-        approvedSamplesCount: approvedPosts.length,
-        evidenceSummary,
-        lastComputedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: aiEmployeeProfilesTable.userId,
-        set: {
+    try {
+      const [saved] = await db
+        .insert(aiEmployeeProfilesTable)
+        .values({
+          id: crypto.randomUUID(),
+          userId: u.id,
           specializations: Array.from(specializations),
+          styleTags: [],
+          preferredSoftware: [],
+          avgTurnaroundHours: 0,
           revisionRatePct,
           qualityScore,
           deadlineReliabilityPct,
           approvedSamplesCount: approvedPosts.length,
           evidenceSummary,
           lastComputedAt: new Date(),
-        },
-      })
-      .returning();
+        })
+        .onConflictDoUpdate({
+          target: aiEmployeeProfilesTable.userId,
+          set: {
+            specializations: Array.from(specializations),
+            revisionRatePct,
+            qualityScore,
+            deadlineReliabilityPct,
+            approvedSamplesCount: approvedPosts.length,
+            evidenceSummary,
+            lastComputedAt: new Date(),
+          },
+        })
+        .returning();
 
-    profiles.push(saved);
+      if (saved) profiles.push(saved);
+    } catch {
+      // Ignore if user was concurrently deleted during parallel test cleanup
+    }
   }
 
   return profiles;

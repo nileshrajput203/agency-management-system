@@ -76,6 +76,7 @@ export {
   aiActionBatchItemsTable as aiActionBatchItems,
   aiExecutionsTable as aiExecutions,
   aiMemoryTable as aiMemory,
+  aiWorkflowRulesTable as aiWorkflowRules,
 } from "./aiIntelligence";
 export { paymentsTable as payments } from "./payments";
 export { employeesTable as employees } from "./employees";

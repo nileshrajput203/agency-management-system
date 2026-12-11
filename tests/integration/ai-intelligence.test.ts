@@ -147,5 +147,26 @@ describe("BlinkBeyond AI Intelligence & Production Manager Suite", () => {
       .from(aiActionBatchesTable)
       .where(eq(aiActionBatchesTable.id, batchId));
     expect(batchAfter.status).toBe("ROLLED_BACK");
-  }, 60000);
+
+    // 6. Business Insights & Workflow Rules API
+    const insRes = await request(app)
+      .get("/api/ai-ops/insights")
+      .set("Authorization", `Bearer ${admin.token}`);
+    expect(insRes.status).toBe(200);
+    expect(Array.isArray(insRes.body.clientHealth)).toBe(true);
+
+    const ruleRes = await request(app)
+      .post("/api/ai-ops/rules")
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({
+        name: "48h Risk Alert",
+        triggerEvent: "DEADLINE_RISK_48H",
+        conditionText: "Post in IDEA < 48h",
+        actionText: "Alert manager",
+      });
+    expect(ruleRes.status).toBe(201);
+    await request(app)
+      .delete(`/api/ai-ops/rules/${ruleRes.body.id}`)
+      .set("Authorization", `Bearer ${admin.token}`);
+  }, 90000);
 });
