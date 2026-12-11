@@ -855,6 +855,15 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
     throw createError("Shoot Date cannot be earlier than today's date. Please select today or a future date.", 400);
   }
 
+  // Recompute 3-day-prior task deadline automatically when post date changes (unless explicitly set)
+  if (
+    sanitized.scheduledAt !== undefined &&
+    sanitized.scheduledAt !== existing.scheduledAt &&
+    sanitized.taskDueDate === undefined
+  ) {
+    sanitized.taskDueDate = computeThreeDaysPrior(sanitized.scheduledAt);
+  }
+
   // Version tracking for Frame.io style proofing
   if (sanitized.assetsLink && sanitized.assetsLink !== existing.assetsLink) {
     const versions = Array.isArray(existing.assetVersions) ? [...(existing.assetVersions as any[])] : [];
@@ -902,12 +911,20 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
 
   if (!targetTaskId && effectiveAssignee && effectiveAssignee !== "UNASSIGNED") {
     try {
-      const [clientProject] = (sanitized.clientId || existing.clientId)
-        ? await db.select({ id: projectsTable.id }).from(projectsTable).where(eq(projectsTable.clientId, sanitized.clientId || existing.clientId)).limit(1)
+      const effectiveClientId = sanitized.clientId || existing.clientId;
+      const [clientProject] = effectiveClientId
+        ? await db.select({ id: projectsTable.id }).from(projectsTable).where(eq(projectsTable.clientId, effectiveClientId)).limit(1)
         : [];
+      const [clientRow] = effectiveClientId
+        ? await db.select({ companyName: clientsTable.companyName }).from(clientsTable).where(eq(clientsTable.id, effectiveClientId)).limit(1)
+        : [];
+      const postTitle = sanitized.title || existing.title || "Social Post";
+      const linkedTaskTitle = clientRow?.companyName
+        ? `[Content - ${clientRow.companyName}] ${postTitle}`
+        : `[Content] ${postTitle}`;
 
       const [newTask] = await db.insert(tasksTable).values({
-        title: `[Content] ${sanitized.title || existing.title || "Social Post"}`,
+        title: linkedTaskTitle,
         projectId: clientProject?.id || null,
         assigneeId: effectiveAssignee,
         dueDate: (sanitized.taskDueDate || sanitized.shootDate || sanitized.scheduledAt || existing.taskDueDate || existing.shootDate || existing.scheduledAt)
@@ -916,7 +933,7 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
         status: "TODO",
         priority: "MEDIUM",
         approvalStatus: "APPROVED",
-        description: `Auto-linked from Content Studio: ${sanitized.title || existing.title || "Post"}`,
+        description: `Auto-linked from Content Studio: ${postTitle}`,
         createdBy: (req as any).userId,
       }).returning();
 
@@ -926,8 +943,8 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
       if (effectiveAssignee && effectiveAssignee !== (req as any).userId) {
         NotificationService.createNotification({
           userId: effectiveAssignee,
-          title: `📝 New Content Task Assigned: ${sanitized.title || existing.title || "Social Post"}`,
-          message: `You were assigned to "${sanitized.title || existing.title || "Content Post"}" on the Content Calendar.`,
+          title: `📝 New Content Task Assigned: ${postTitle}`,
+          message: `You were assigned to "${postTitle}" on the Content Calendar.`,
           type: "TASK",
           priority: "MEDIUM",
           referenceId: newTask.id,
@@ -938,40 +955,73 @@ router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req,
     } catch (tErr) {
       logger.warn({ tErr }, "Failed to auto-create task for content post");
     }
-  } else if (targetTaskId && (newAssigneeCandidate !== undefined || sanitized.assigneeId !== undefined)) {
+  } else if (targetTaskId) {
     try {
-      const rawTarget = newAssigneeCandidate !== undefined ? newAssigneeCandidate : sanitized.assigneeId;
-      const targetAssignee = (!rawTarget || rawTarget === "UNASSIGNED" || rawTarget === "__none__") ? null : rawTarget;
-      await db.update(tasksTable).set({
-        assigneeId: targetAssignee,
-        approvalStatus: "APPROVED"
-      }).where(eq(tasksTable.id, targetTaskId));
+      const taskUpdates: Record<string, any> = {};
 
-      if (targetAssignee && targetAssignee !== (req as any).userId) {
-        NotificationService.createNotification({
-          userId: targetAssignee,
-          title: `📝 Content Task Assigned: ${sanitized.title || existing.title || "Social Post"}`,
-          message: `You were assigned to "${sanitized.title || existing.title || "Content Post"}" on the Content Calendar.`,
-          type: "TASK",
-          priority: "MEDIUM",
-          referenceId: targetTaskId,
-          referenceType: "CONTENT",
-          senderId: (req as any).userId,
-        }).catch(() => {});
+      if (sanitized.title !== undefined || sanitized.clientId !== undefined) {
+        const effectiveClientId = sanitized.clientId !== undefined ? sanitized.clientId : existing.clientId;
+        const [clientRow] = effectiveClientId
+          ? await db.select({ companyName: clientsTable.companyName }).from(clientsTable).where(eq(clientsTable.id, effectiveClientId)).limit(1)
+          : [];
+        const postTitle = sanitized.title !== undefined ? sanitized.title : (existing.title || "Social Post");
+        taskUpdates.title = clientRow?.companyName
+          ? `[Content - ${clientRow.companyName}] ${postTitle}`
+          : `[Content] ${postTitle}`;
+      }
+
+      if (sanitized.clientId !== undefined && sanitized.clientId !== existing.clientId) {
+        const [clientProject] = sanitized.clientId
+          ? await db.select({ id: projectsTable.id }).from(projectsTable).where(eq(projectsTable.clientId, sanitized.clientId)).limit(1)
+          : [];
+        taskUpdates.projectId = clientProject?.id || null;
+      }
+
+      if (sanitized.taskDueDate !== undefined || sanitized.scheduledAt !== undefined || sanitized.shootDate !== undefined) {
+        const effectiveDue = sanitized.taskDueDate ?? sanitized.shootDate ?? sanitized.scheduledAt ?? existing.taskDueDate ?? existing.shootDate ?? existing.scheduledAt;
+        if (effectiveDue) {
+          taskUpdates.dueDate = new Date(effectiveDue);
+        }
+      }
+
+      if (newAssigneeCandidate !== undefined || sanitized.assigneeId !== undefined) {
+        const rawTarget = newAssigneeCandidate !== undefined ? newAssigneeCandidate : sanitized.assigneeId;
+        const targetAssignee = (!rawTarget || rawTarget === "UNASSIGNED" || rawTarget === "__none__") ? null : rawTarget;
+        taskUpdates.assigneeId = targetAssignee;
+        taskUpdates.approvalStatus = "APPROVED";
+
+        if (targetAssignee && targetAssignee !== (req as any).userId && targetAssignee !== existing.assigneeId) {
+          NotificationService.createNotification({
+            userId: targetAssignee,
+            title: `📝 Content Task Assigned: ${sanitized.title || existing.title || "Social Post"}`,
+            message: `You were assigned to "${sanitized.title || existing.title || "Content Post"}" on the Content Calendar.`,
+            type: "TASK",
+            priority: "MEDIUM",
+            referenceId: targetTaskId,
+            referenceType: "CONTENT",
+            senderId: (req as any).userId,
+          }).catch(() => {});
+        }
+      }
+
+      if (Object.keys(taskUpdates).length > 0) {
+        await db.update(tasksTable).set(taskUpdates).where(eq(tasksTable.id, targetTaskId));
       }
     } catch (aErr) {
-      logger.warn({ aErr }, "Failed to update linked task assignee");
+      logger.warn({ aErr }, "Failed to sync content post changes to linked task");
     }
   }
 
   // Sync stage to linked task & notifications
   if (targetTaskId && sanitized.status) {
     try {
-      if (["SCRIPTING", "DESIGNING", "PRODUCTION", "SHOOTING"].includes(sanitized.status)) {
+      if (["IDEA", "NEEDS_CHANGES", "REVISION_REQUIRED"].includes(sanitized.status)) {
+        await db.update(tasksTable).set({ status: "TODO" }).where(eq(tasksTable.id, targetTaskId));
+      } else if (["SCRIPTING", "DESIGNING", "PRODUCTION", "SHOOTING"].includes(sanitized.status)) {
         await db.update(tasksTable).set({ status: "IN_PROGRESS" }).where(eq(tasksTable.id, targetTaskId));
       } else if (sanitized.status === "IN_REVIEW") {
         await db.update(tasksTable).set({ status: "IN_REVIEW" }).where(eq(tasksTable.id, targetTaskId));
-      } else if (["ADMIN_APPROVED", "SCHEDULED", "PUBLISHED"].includes(sanitized.status)) {
+      } else if (["ADMIN_APPROVED", "SCHEDULED", "PUBLISHED", "POSTED", "COMPLETED"].includes(sanitized.status)) {
         await db.update(tasksTable).set({ status: "COMPLETED" }).where(eq(tasksTable.id, targetTaskId));
       }
     } catch (syncErr) {
@@ -1034,7 +1084,16 @@ router.delete("/:id", requirePermission("content.delete"), asyncHandler(async (r
     throw createError("Forbidden: Only managers and administrators can delete content posts", 403);
   }
 
-  await db.delete(contentPostsTable).where(eq(contentPostsTable.id, (req.params.id as string)));
+  const contentId = req.params.id as string;
+  const [existing] = await db
+    .select({ linkedTaskId: contentPostsTable.linkedTaskId })
+    .from(contentPostsTable)
+    .where(eq(contentPostsTable.id, contentId));
+
+  await db.delete(contentPostsTable).where(eq(contentPostsTable.id, contentId));
+  if (existing?.linkedTaskId) {
+    await db.delete(tasksTable).where(eq(tasksTable.id, existing.linkedTaskId)).catch(() => {});
+  }
   return res.status(204).send();
 }));
 

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { SearchBar } from "@/components/common/SearchBar";
 import {
   useListContentPosts, useCreateContentPost, useUpdateContentPost, useDeleteContentPost,
-  getListContentPostsQueryKey, useListClients, useListUsers,
+  getListContentPostsQueryKey, getListTasksQueryKey, useListClients, useListUsers,
   useCreateCalendarShare, useListCalendarShares,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -141,6 +141,7 @@ export default function ContentPage() {
         throw new Error(data?.message || data?.error || "Failed to auto-assign");
       }
       qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
+      qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
       if (data.assignedCount === 0) {
         toast.info("All posts for this month already have assignees.");
       } else {
@@ -237,6 +238,7 @@ export default function ContentPage() {
       onSuccess: () => {
         toast.success("Post created");
         qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
+        qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
         setPanel({ mode: "closed" });
       },
       onError: (err: any) => toast.error(err?.response?.data?.message || err?.message || "Failed to create post"),
@@ -249,6 +251,7 @@ export default function ContentPage() {
         toast.success("Post saved");
         qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
         qc.invalidateQueries({ queryKey: ["listContentPosts"] });
+        qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
       },
       onError: (err: any) => toast.error(err?.response?.data?.message || err?.message || "Failed to save"),
     },
@@ -259,6 +262,7 @@ export default function ContentPage() {
       onSuccess: () => {
         toast.success("Post deleted");
         qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
+        qc.invalidateQueries({ queryKey: getListTasksQueryKey() });
         setPanel({ mode: "closed" });
       },
     },
