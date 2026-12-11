@@ -230,7 +230,12 @@ export function EmployeeTasksView() {
   };
 
   const assignedTasks = (tasks ?? []).filter(
-    (t) => isAssignedToMe(t) && (t.approvalStatus === "APPROVED" || t.approvalStatus === "MODIFIED" || !t.approvalStatus)
+    (t) =>
+      isAssignedToMe(t) &&
+      (t.approvalStatus === "APPROVED" ||
+        t.approvalStatus === "MODIFIED" ||
+        t.approvalStatus === "NOT_REQUIRED" ||
+        !t.approvalStatus)
   );
 
   const filteredAssigned = sortTasksByDueDate(assignedTasks.filter((t) => {

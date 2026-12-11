@@ -338,7 +338,7 @@ export async function autoAssignMonthContentPosts(params: {
               : new Date(Date.now() + 5 * 86400000),
           status: "TODO",
           priority: "MEDIUM",
-          approvalStatus: "NOT_REQUIRED",
+          approvalStatus: "APPROVED",
           description: `Auto-assigned content deliverable (${post.contentType || "POST"}). Scheduled post date: ${post.scheduledAt || "TBD"}.`,
           createdBy: params.actorId || chosen.id,
         })

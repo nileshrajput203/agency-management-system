@@ -332,7 +332,11 @@ export function AdminTasksView() {
   };
 
   const activeTasks = (tasks ?? []).filter(
-    (t) => t.approvalStatus === "APPROVED" || t.approvalStatus === "MODIFIED" || !t.approvalStatus
+    (t) =>
+      t.approvalStatus === "APPROVED" ||
+      t.approvalStatus === "MODIFIED" ||
+      t.approvalStatus === "NOT_REQUIRED" ||
+      !t.approvalStatus
   );
 
   const filteredActive = activeTasks.filter((t) => {
