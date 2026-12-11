@@ -35,6 +35,7 @@ export * from "./approvals";
 export * from "./ideation";
 export * from "./deliveryTruth";
 export * from "./dailyOps";
+export * from "./aiIntelligence";
 
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
@@ -66,6 +67,16 @@ export {
   dailyOpsDeliveryLogsTable as dailyOpsDeliveryLogs,
   schedulerLocksTable as schedulerLocks,
 } from "./dailyOps";
+export {
+  aiSettingsTable as aiSettings,
+  aiConversationsTable as aiConversations,
+  aiMessagesTable as aiMessages,
+  aiEmployeeProfilesTable as aiEmployeeProfiles,
+  aiActionBatchesTable as aiActionBatches,
+  aiActionBatchItemsTable as aiActionBatchItems,
+  aiExecutionsTable as aiExecutions,
+  aiMemoryTable as aiMemory,
+} from "./aiIntelligence";
 export { paymentsTable as payments } from "./payments";
 export { employeesTable as employees } from "./employees";
 export { commentsTable as comments } from "./comments";

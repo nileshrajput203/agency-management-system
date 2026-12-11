@@ -40,6 +40,7 @@ import ideationRouter from "./ideation";
 import deliveryTruthRouter from "./deliveryTruth";
 import workloadRouter from "./workload";
 import dailyOpsRouter from "./dailyOps";
+import aiOpsRouter from "../modules/ai/aiOpsRoutes";
 import { requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
@@ -89,5 +90,6 @@ router.use("/ideation", ideationRouter);
 router.use("/delivery-truth", deliveryTruthRouter);
 router.use("/workload", workloadRouter);
 router.use("/daily-ops", dailyOpsRouter);
+router.use("/ai-ops", aiOpsRouter);
 
 export default router;

@@ -423,6 +423,7 @@ import IdeationPage from "@/pages/ideation";
 import DeliveryTruthPage from "@/pages/delivery-truth";
 import WorkloadPage from "@/pages/workload";
 import DailyOpsPage from "@/pages/daily-ops";
+import AiCommandCentrePage from "@/pages/ai-command-centre";
 
 // ─── Employee Portal imports ────────────────────────────────────
 import EmployeeLayout from "@/pages/employee/layout";
@@ -487,6 +488,7 @@ const ROUTE_MODULES: Record<string, string | string[] | null> = {
   "/delivery-truth": ["reports", "content", "projects"],
   "/workload": ["tasks", "projects", "team"],
   "/daily-ops": ["reports"],
+  "/ai-command-centre": ["reports", "tasks", "projects"],
   "/settings": "settings",
 };
 
@@ -830,6 +832,15 @@ function AppRouter() {
           <AdminRoute module="reports">
             <DashboardLayout>
               <DailyOpsPage />
+            </DashboardLayout>
+          </AdminRoute>
+        )}
+      </Route>
+      <Route path="/ai-command-centre">
+        {() => (
+          <AdminRoute module="reports">
+            <DashboardLayout>
+              <AiCommandCentrePage />
             </DashboardLayout>
           </AdminRoute>
         )}
