@@ -203,35 +203,35 @@ export function DeliveryLifecyclePanel({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2.5">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-            <div className="p-2 rounded border bg-background">
-              <div className="text-muted-foreground">Creative</div>
-              <Badge variant={creativeOk ? "default" : "secondary"} className="mt-1 text-[10px]">
-                {post.internalApprovalStatus || post.approvalStatus || "PENDING"}
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="p-2.5 rounded-lg border bg-background min-w-0 flex flex-col gap-1">
+              <div className="text-muted-foreground font-medium">Creative</div>
+              <Badge variant={creativeOk ? "default" : "secondary"} className="w-fit max-w-full truncate text-[10px] px-2 py-0.5">
+                {(post.internalApprovalStatus || post.approvalStatus || "PENDING").replace(/_/g, " ")}
               </Badge>
             </div>
-            <div className="p-2 rounded border bg-background">
-              <div className="text-muted-foreground">Client</div>
-              <Badge variant={clientOk ? "default" : "secondary"} className="mt-1 text-[10px]">
-                {post.clientApprovalStatus || "NOT_REQUIRED"}
+            <div className="p-2.5 rounded-lg border bg-background min-w-0 flex flex-col gap-1">
+              <div className="text-muted-foreground font-medium">Client</div>
+              <Badge variant={clientOk ? "default" : "secondary"} className="w-fit max-w-full truncate text-[10px] px-2 py-0.5">
+                {(post.clientApprovalStatus || "NOT_REQUIRED").replace(/_/g, " ")}
               </Badge>
             </div>
-            <div className="p-2 rounded border bg-background">
-              <div className="text-muted-foreground">Final Upload</div>
-              <Badge variant={uploadedOk ? "default" : "outline"} className="mt-1 text-[10px]">
-                {post.finalUploadStatus || "PENDING"}
+            <div className="p-2.5 rounded-lg border bg-background min-w-0 flex flex-col gap-1">
+              <div className="text-muted-foreground font-medium">Final Upload</div>
+              <Badge variant={uploadedOk ? "default" : "outline"} className="w-fit max-w-full truncate text-[10px] px-2 py-0.5">
+                {(post.finalUploadStatus || "PENDING").replace(/_/g, " ")}
               </Badge>
             </div>
-            <div className="p-2 rounded border bg-background">
-              <div className="text-muted-foreground">Publishing</div>
-              <Badge variant={publishedOk ? "default" : "outline"} className="mt-1 text-[10px]">
-                {post.publishingStatus || "NOT_ASSIGNED"}
+            <div className="p-2.5 rounded-lg border bg-background min-w-0 flex flex-col gap-1">
+              <div className="text-muted-foreground font-medium">Publishing</div>
+              <Badge variant={publishedOk ? "default" : "outline"} className="w-fit max-w-full truncate text-[10px] px-2 py-0.5">
+                {(post.publishingStatus || "NOT_ASSIGNED").replace(/_/g, " ")}
               </Badge>
             </div>
-            <div className="p-2 rounded border bg-background">
-              <div className="text-muted-foreground">Verification</div>
-              <Badge variant={verifiedOk ? "default" : "secondary"} className="mt-1 text-[10px]">
-                {post.verificationStatus || "UNVERIFIED"}
+            <div className="p-2.5 rounded-lg border bg-background min-w-0 flex flex-col gap-1 col-span-2">
+              <div className="text-muted-foreground font-medium">Verification</div>
+              <Badge variant={verifiedOk ? "default" : "secondary"} className="w-fit max-w-full truncate text-[10px] px-2 py-0.5">
+                {(post.verificationStatus || "UNVERIFIED").replace(/_/g, " ")}
               </Badge>
             </div>
           </div>
@@ -249,12 +249,24 @@ export function DeliveryLifecyclePanel({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <Input placeholder="File URL *" value={verForm.fileUrl} onChange={(e) => setVerForm((p) => ({ ...p, fileUrl: e.target.value }))} className="h-8 text-xs sm:col-span-2" />
-            <Input placeholder="Version note (e.g. Revised CTA)" value={verForm.note} onChange={(e) => setVerForm((p) => ({ ...p, note: e.target.value }))} className="h-8 text-xs" />
-            <Button size="sm" className="h-8 text-xs gap-1" disabled={busy} onClick={uploadVersion}>
-              <UploadCloud className="h-3.5 w-3.5" /> Upload New Version
-            </Button>
+          <div className="space-y-2">
+            <Input
+              placeholder="File URL *"
+              value={verForm.fileUrl}
+              onChange={(e) => setVerForm((p) => ({ ...p, fileUrl: e.target.value }))}
+              className="h-8 text-xs w-full"
+            />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input
+                placeholder="Version note (e.g. Revised CTA)"
+                value={verForm.note}
+                onChange={(e) => setVerForm((p) => ({ ...p, note: e.target.value }))}
+                className="h-8 text-xs flex-1"
+              />
+              <Button size="sm" className="h-8 text-xs gap-1.5 shrink-0" disabled={busy} onClick={uploadVersion}>
+                <UploadCloud className="h-3.5 w-3.5" /> Upload New Version
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -311,7 +323,7 @@ export function DeliveryLifecyclePanel({
       </Card>
 
       {/* Final Asset Upload & Publication Evidence */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-xs uppercase tracking-wider">1. Final Asset Upload</CardTitle>

@@ -561,7 +561,7 @@ export function ContentPostDrawer({
               <Calendar className="h-3.5 w-3.5 text-primary" /> Scheduling & Timelines
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Post Date</Label>
                 <Input
@@ -824,7 +824,11 @@ export function ContentPostDrawer({
                       Current Status: {STATUS_CONFIG[draft.status ?? "IDEA"]?.label || draft.status}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      {isNeedsRevision(draft.needsRevision) ? "Needs Changes (Revision Flag Active)" : "Pending Review / Active"}
+                      {isNeedsRevision(draft.needsRevision)
+                        ? "Needs Changes (Revision Flag Active)"
+                        : draft.status === "PUBLISHED" || draft.status === "POSTED"
+                        ? "Published Live"
+                        : "Pending Review / Active"}
                     </p>
                   </div>
                 )}
