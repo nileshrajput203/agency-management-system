@@ -165,7 +165,7 @@ export async function processAiConversationMessage(input: OrchestratorInput) {
   const aiResp = await callLocalAi({
     fast: true,
     jsonMode: true,
-    timeoutMs: 8000,
+    timeoutMs: process.env.NODE_ENV === "test" ? 2000 : 12000,
     systemPrompt: `You are BlinkBeyond AI COO. Extract JSON intent from English/Hindi/Hinglish agency messages.
 Known clients: ${activeClients.map((c) => c.companyName).join(", ")}.
 Return JSON: { "intent": "SHOOT_TO_PRODUCTION" | "APPROVE_LATEST_BATCH" | "QUERY_DAILY_REPORT" | "QUERY_DELAYED" | "QUERY_AVAILABILITY" | "QUERY_REVENUE" | "GENERAL_ASSISTANT", "clientName": string|null, "reelsCount": number, "photosCount": number, "shootCompleted": boolean }`,

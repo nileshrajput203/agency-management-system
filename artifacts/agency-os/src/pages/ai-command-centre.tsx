@@ -51,6 +51,9 @@ export default function AiCommandCentrePage() {
   ]);
   const [chatInput, setChatInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [itemOverrides, setItemOverrides] = useState<
+    Record<string, { assigneeId?: string | null; status?: "APPROVED" | "REJECTED" }>
+  >({});
 
   const loadAll = async () => {
     try {
@@ -107,10 +110,24 @@ export default function AiCommandCentrePage() {
     }
   };
 
-  const handleBatchAction = async (batchId: string, action: "approve" | "reject" | "rollback") => {
+  const handleBatchAction = async (batchId: string, action: "approve" | "reject" | "rollback", itemsList: any[] = []) => {
     setBusy(true);
     try {
-      await aiApi(`/batches/${batchId}/${action}`, "POST", action === "reject" ? { reason: "Rejected by manager" } : action === "rollback" ? { reason: "Rolled back by manager" } : {});
+      const overridesPayload =
+        action === "approve"
+          ? itemsList
+              .map((it) => ({ itemId: it.id, ...itemOverrides[it.id] }))
+              .filter((o) => o.assigneeId !== undefined || o.status !== undefined)
+          : undefined;
+      await aiApi(
+        `/batches/${batchId}/${action}`,
+        "POST",
+        action === "reject"
+          ? { reason: "Rejected by manager" }
+          : action === "rollback"
+          ? { reason: "Rolled back by manager" }
+          : { itemOverrides: overridesPayload }
+      );
       await loadAll();
     } catch (err: any) {
       alert(err.message);
@@ -275,7 +292,7 @@ export default function AiCommandCentrePage() {
                     {b.status === "PENDING_APPROVAL" && (
                       <>
                         <button
-                          onClick={() => handleBatchAction(b.id, "approve")}
+                          onClick={() => handleBatchAction(b.id, "approve", b.items)}
                           disabled={busy}
                           className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1"
                         >
@@ -302,22 +319,66 @@ export default function AiCommandCentrePage() {
                   </div>
                 </div>
                 <div className="divide-y border rounded-lg">
-                  {(b.items || []).map((it: any) => (
-                    <div key={it.id} className="p-2.5 flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-medium">{it.title}</div>
-                        <div className="text-muted-foreground">
-                          {(it.matchReasons?.reasons || []).join(" • ") || "Matched from profile"}
+                  {(b.items || []).map((it: any) => {
+                    const ov = itemOverrides[it.id] || {};
+                    const currentAssignee = ov.assigneeId !== undefined ? ov.assigneeId : it.approvedAssigneeId || it.recommendedAssigneeId || "";
+                    const isSkipped = ov.status === "REJECTED";
+                    return (
+                      <div key={it.id} className={cn("p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs", isSkipped && "opacity-50")}>
+                        <div>
+                          <div className="font-medium">{it.title}</div>
+                          <div className="text-muted-foreground">
+                            {(it.matchReasons?.reasons || []).join(" • ") || "Matched from profile"}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {b.status === "PENDING_APPROVAL" ? (
+                            <>
+                              <select
+                                value={currentAssignee || ""}
+                                onChange={(e) =>
+                                  setItemOverrides((prev) => ({
+                                    ...prev,
+                                    [it.id]: { ...prev[it.id], assigneeId: e.target.value || null },
+                                  }))
+                                }
+                                className="px-2 py-1 rounded border bg-background text-xs"
+                              >
+                                <option value="">-- Unassigned --</option>
+                                {profiles.map((p) => (
+                                  <option key={p.userId} value={p.userId}>
+                                    {p.userName} ({p.qualityScore}/100)
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setItemOverrides((prev) => ({
+                                    ...prev,
+                                    [it.id]: { ...prev[it.id], status: isSkipped ? "APPROVED" : "REJECTED" },
+                                  }))
+                                }
+                                className={cn(
+                                  "px-2 py-1 rounded border text-[11px]",
+                                  isSkipped ? "bg-red-500/15 text-red-600 border-red-500/30" : "hover:bg-accent"
+                                )}
+                              >
+                                {isSkipped ? "Skipped" : "Skip"}
+                              </button>
+                            </>
+                          ) : (
+                            <div className="text-right">
+                              <div className="font-semibold">{it.approvedAssigneeName || it.recommendedAssigneeName}</div>
+                              <div className="text-muted-foreground">
+                                Score: {it.matchScore}/100 • Due: {it.dueDate} • {it.status}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-semibold">{it.approvedAssigneeName || it.recommendedAssigneeName}</div>
-                        <div className="text-muted-foreground">
-                          Score: {it.matchScore}/100 • Due: {it.dueDate} • {it.status}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))

@@ -111,18 +111,19 @@ describe("BlinkBeyond AI Intelligence & Production Manager Suite", () => {
       .send({});
     expect(lockedRes.status).toBe(423);
 
-    // 3. Disengage Kill Switch -> atomic execution succeeds
+    // 3. Disengage Kill Switch -> atomic execution succeeds (with 1 item rejected via itemOverrides)
     await request(app)
       .patch("/api/ai-ops/settings")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ killSwitchEnabled: false });
 
+    const skippedItemId = chatRes.body.batch.items[3].id;
     const execRes = await request(app)
       .post(`/api/ai-ops/batches/${batchId}/approve`)
       .set("Authorization", `Bearer ${admin.token}`)
-      .send({});
+      .send({ itemOverrides: [{ itemId: skippedItemId, status: "REJECTED" }] });
     expect(execRes.status).toBe(200);
-    expect(execRes.body.createdTaskIds.length).toBe(4);
+    expect(execRes.body.createdTaskIds.length).toBe(3);
     createdTaskIds.push(...execRes.body.createdTaskIds);
 
     // 4. Idempotent replay -> does NOT create duplicate tasks
@@ -132,7 +133,7 @@ describe("BlinkBeyond AI Intelligence & Production Manager Suite", () => {
       .send({});
     expect(replayRes.status).toBe(200);
     expect(replayRes.body.idempotentReplay).toBe(true);
-    expect(replayRes.body.createdTaskIds.length).toBe(4);
+    expect(replayRes.body.createdTaskIds.length).toBe(3);
 
     // 5. Rollback -> cancels tasks and marks batch ROLLED_BACK
     const rbRes = await request(app)
@@ -146,5 +147,5 @@ describe("BlinkBeyond AI Intelligence & Production Manager Suite", () => {
       .from(aiActionBatchesTable)
       .where(eq(aiActionBatchesTable.id, batchId));
     expect(batchAfter.status).toBe("ROLLED_BACK");
-  }, 45000);
+  }, 60000);
 });

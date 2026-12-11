@@ -27,6 +27,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { bootstrapDatabase } from "./lib/bootstrap";
 import { startDailyOpsScheduler } from "./services/dailyOpsScheduler";
+import { startTelegramAiPolling } from "./modules/ai/telegramAiAdapter";
 
 const port = parseInt(initialPort || process.env["PORT"] || "3000", 10);
 
@@ -42,8 +43,10 @@ server.on("error", (err) => {
 bootstrapDatabase()
   .then(() => {
     startDailyOpsScheduler();
+    startTelegramAiPolling();
   })
   .catch((err) => {
     logger.error({ err }, "Database bootstrap encountered an error, running server anyway...");
     startDailyOpsScheduler();
+    startTelegramAiPolling();
   });

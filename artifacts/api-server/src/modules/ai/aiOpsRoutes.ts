@@ -22,6 +22,7 @@ import {
   rollbackBatchExecution,
 } from "./aiOrchestrator";
 import { recomputeEmployeeIntelligenceProfiles } from "./employeeIntelligenceService";
+import { searchAgencyMemory } from "./aiMemoryService";
 
 const router = Router();
 
@@ -240,14 +241,7 @@ router.get(
   asyncHandler(async (req: any, res) => {
     assertAiManager(req);
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-    const rows = q
-      ? await db
-          .select()
-          .from(aiMemoryTable)
-          .where(or(ilike(aiMemoryTable.title, `%${q}%`), ilike(aiMemoryTable.content, `%${q}%`)))
-          .orderBy(desc(aiMemoryTable.createdAt))
-          .limit(30)
-      : await db.select().from(aiMemoryTable).orderBy(desc(aiMemoryTable.createdAt)).limit(30);
+    const rows = await searchAgencyMemory(q);
     res.json(rows);
   })
 );
