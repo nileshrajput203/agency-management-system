@@ -42,11 +42,31 @@ import workloadRouter from "./workload";
 import dailyOpsRouter from "./dailyOps";
 import aiOpsRouter from "../modules/ai/aiOpsRoutes";
 import { requireAuth } from "../middleware/auth";
+import { runScheduledDailyOpsTick } from "../services/dailyOpsScheduler";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
+
+// Scheduled daily 7:00 PM IST cron trigger (for serverless / external schedulers)
+router.all("/daily-ops/cron", async (req, res, next) => {
+  try {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) {
+      return res.status(503).json({ error: "CRON_SECRET is not configured on server" });
+    }
+    const authHeader = String(req.headers.authorization || "");
+    if (authHeader !== `Bearer ${secret}`) {
+      return res.status(401).json({ error: "Unauthorized cron trigger" });
+    }
+    const force = req.query.force === "true";
+    const result = await runScheduledDailyOpsTick({ force });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.use(requireAuth);
 

@@ -60,6 +60,7 @@ Thumbs.db
 local_db.json
 logs/
 *.zip
+uploads/
 
 
 .vercel

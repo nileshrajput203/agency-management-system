@@ -606,21 +606,44 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
 
       const attachedUrls = taskAttachments.map((a) => a.url).filter(Boolean);
       const postUpdates: any = {};
+      const statusChanged = task.status !== row.status;
+      const approvalNewlyApproved =
+        task.approvalStatus !== row.approvalStatus && row.approvalStatus === "APPROVED";
+      const terminalPostStatuses = new Set([
+        "ADMIN_APPROVED",
+        "SCHEDULED",
+        "PUBLISHED",
+        "POSTED",
+        "COMPLETED",
+      ]);
 
-      if (row.status === "IN_REVIEW" && linkedPost.status !== "IN_REVIEW") {
+      if (statusChanged && row.status === "IN_REVIEW" && linkedPost.status !== "IN_REVIEW") {
         postUpdates.status = "IN_REVIEW";
       } else if (
-        (row.status === "DONE" || row.status === "COMPLETED" || row.approvalStatus === "APPROVED") &&
-        linkedPost.status !== "ADMIN_APPROVED" &&
-        linkedPost.status !== "PUBLISHED"
+        ((statusChanged && DONE_TASK_STATUSES.has(String(row.status || ""))) || approvalNewlyApproved) &&
+        !terminalPostStatuses.has(String(linkedPost.status || ""))
       ) {
         postUpdates.status = "ADMIN_APPROVED";
         postUpdates.approvalStatus = "APPROVED";
         postUpdates.approvedAt = new Date();
         postUpdates.approvedBy = row.approvedBy || requesterId;
-      } else if (row.status === "IN_PROGRESS" && linkedPost.status === "IN_REVIEW") {
+      } else if (statusChanged && row.status === "IN_PROGRESS" && linkedPost.status === "IN_REVIEW") {
         postUpdates.status = "PRODUCTION";
         postUpdates.needsRevision = "true";
+      } else if (
+        statusChanged &&
+        row.status === "IN_PROGRESS" &&
+        !terminalPostStatuses.has(String(linkedPost.status || "")) &&
+        linkedPost.status !== "PRODUCTION"
+      ) {
+        postUpdates.status = "PRODUCTION";
+      }
+
+      if ((task.assigneeId || null) !== (row.assigneeId || null)) {
+        postUpdates.assigneeId = row.assigneeId || null;
+      }
+      if ((task.dueDate?.getTime?.() || null) !== (row.dueDate?.getTime?.() || null) && row.dueDate) {
+        postUpdates.taskDueDate = row.dueDate.toISOString().slice(0, 10);
       }
 
       if (attachedUrls.length > 0) {

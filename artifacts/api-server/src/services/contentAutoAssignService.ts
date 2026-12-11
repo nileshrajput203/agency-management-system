@@ -274,8 +274,17 @@ export async function autoAssignMonthContentPosts(params: {
       : await db.select().from(contentPostsTable);
 
   const targets = posts.filter((p) => {
+    const statusUpper = String(p.status || "").toUpperCase();
+    if (["PUBLISHED", "POSTED", "COMPLETED"].includes(statusUpper)) {
+      return false;
+    }
     const unassigned = !p.assigneeId || p.assigneeId === "UNASSIGNED";
-    if (!unassigned) return false;
+    const mismatchedReelOnDesigner =
+      Boolean(ctx.graphicDesigner) &&
+      p.assigneeId === ctx.graphicDesigner!.id &&
+      isVideoPost(p);
+
+    if (!unassigned && !mismatchedReelOnDesigner) return false;
     if (
       monthPrefix &&
       p.scheduledAt &&
@@ -360,6 +369,15 @@ export async function autoAssignMonthContentPosts(params: {
       if (task) {
         linkedTaskId = task.id;
       }
+    } else {
+      await db
+        .update(tasksTable)
+        .set({
+          assigneeId: chosen.id,
+          ...(dueStr ? { dueDate: new Date(`${dueStr}T00:00:00Z`) } : {}),
+          approvalStatus: "APPROVED",
+        })
+        .where(eq(tasksTable.id, linkedTaskId));
     }
 
     await db

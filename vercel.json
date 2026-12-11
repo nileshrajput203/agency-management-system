@@ -17,6 +17,12 @@
       "framework": "express"
     }
   },
+  "crons": [
+    {
+      "path": "/api/daily-ops/cron",
+      "schedule": "30 13 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/(health|healthz)",

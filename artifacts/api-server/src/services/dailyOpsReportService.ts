@@ -143,17 +143,22 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
   );
 
   let excludedArchivedOrTest = 0;
+  const isTestRecordTitle = (title?: string | null) => {
+    const t = String(title || "").trim();
+    return /^test\b/i.test(t) || /\btest[\s_-]*(post|task)\b/i.test(t);
+  };
   const activeTasks = allTasks.filter((t) => {
     if (t.projectId && archivedProjectIds.has(t.projectId)) {
       excludedArchivedOrTest++;
       return false;
     }
-    if (String(t.status || "").toUpperCase() === "ARCHIVED") {
+    if (String(t.status || "").toUpperCase() === "ARCHIVED" || isTestRecordTitle(t.title)) {
       excludedArchivedOrTest++;
       return false;
     }
     return true;
   });
+  const livePosts = allPosts.filter((p) => !isTestRecordTitle(p.title));
 
   const taskMap = new Map(activeTasks.map((t) => [t.id, t]));
 
@@ -389,7 +394,7 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
         new Date(t.dueDate).getTime() >= cutoffUtc.getTime() &&
         new Date(t.dueDate).getTime() <= approachingLimitUtc.getTime()
     ).length;
-    const clientPosts = allPosts.filter((cp) => cp.clientId === client.id);
+    const clientPosts = livePosts.filter((cp) => cp.clientId === client.id);
     const publishedPosts = clientPosts.filter((cp) => cp.status === "PUBLISHED").length;
 
     return {
@@ -475,7 +480,7 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
   ]);
   const UPLOADED_STATUSES = new Set(["PUBLISHED", "POSTED", "COMPLETED"]);
 
-  const contentDueToday = allPosts.filter(
+  const contentDueToday = livePosts.filter(
     (p) => String(p.taskDueDate || "").slice(0, 10) === reportingDate
   );
   const contentDueTodayReady = contentDueToday.filter(
@@ -485,7 +490,7 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
     (p) => !READY_STATUSES.has(String(p.status || "").toUpperCase()) && p.finalUploadStatus !== "UPLOADED" && !p.assetsLink
   );
 
-  const uploadsToday = allPosts.filter(
+  const uploadsToday = livePosts.filter(
     (p) => String(p.scheduledAt || "").slice(0, 10) === reportingDate
   );
   const uploadsTodayDone = uploadsToday.filter((p) =>
@@ -495,12 +500,12 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
     (p) => !UPLOADED_STATUSES.has(String(p.status || "").toUpperCase())
   );
 
-  const contentDueTomorrow = allPosts.filter(
+  const contentDueTomorrow = livePosts.filter(
     (p) =>
       String(p.taskDueDate || "").slice(0, 10) === tomorrowDate &&
       !READY_STATUSES.has(String(p.status || "").toUpperCase())
   );
-  const uploadsTomorrow = allPosts.filter(
+  const uploadsTomorrow = livePosts.filter(
     (p) => String(p.scheduledAt || "").slice(0, 10) === tomorrowDate
   );
 
