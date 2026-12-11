@@ -20,6 +20,11 @@ import { sanitizeAndValidate, isValidUUID, isPastDate } from "../lib/validation"
 import { requirePermission, requireAnyPermission } from "../middleware/auth";
 import { logger } from "../lib/logger";
 import { NotificationService } from "../services/notificationService";
+import {
+  autoAssignMonthContentPosts,
+  computeThreeDaysPrior,
+  pickContentCalendarAssignee,
+} from "../services/contentAutoAssignService";
 
 const router = Router();
 
@@ -206,6 +211,22 @@ router.post("/", requirePermission("content.create"), asyncHandler(async (req, r
         note: "Initial version upload",
       },
     ];
+  }
+
+  // Auto-set 3-day-prior task due date & role-based assignee when omitted
+  if (sanitized.scheduledAt && !sanitized.taskDueDate) {
+    sanitized.taskDueDate = computeThreeDaysPrior(sanitized.scheduledAt);
+  }
+  if (!sanitized.assigneeId || sanitized.assigneeId === "UNASSIGNED") {
+    const autoAssigned = await pickContentCalendarAssignee({
+      contentType: sanitized.contentType,
+      title: sanitized.title,
+      scheduledAt: sanitized.scheduledAt,
+      taskDueDate: sanitized.taskDueDate,
+    });
+    if (autoAssigned) {
+      sanitized.assigneeId = autoAssigned;
+    }
   }
 
   // Determine current active stage owner
@@ -1548,6 +1569,25 @@ router.post("/:id/verify-publication", requireAnyPermission("content.edit", "pub
     .returning();
 
   return res.json(updated);
+}));
+
+router.post("/auto-assign-month", requirePermission("content.edit"), asyncHandler(async (req, res) => {
+  const actorId = (req as any).userId;
+  const userRole = (req as any).userRole;
+  const systemRole = (req as any).systemRole;
+  const isDelegatedAdmin = (req as any).isDelegatedAdmin;
+  if (!isManagerOrAdmin(systemRole, isDelegatedAdmin, userRole)) {
+    throw createError("Forbidden: Only managers or admins can auto-assign content calendar tasks", 403);
+  }
+
+  const { month, clientId } = req.body || {};
+  const result = await autoAssignMonthContentPosts({
+    month: typeof month === "string" ? month : undefined,
+    clientId: typeof clientId === "string" && clientId !== "ALL" ? clientId : undefined,
+    actorId,
+  });
+
+  return res.json(result);
 }));
 
 export default router;

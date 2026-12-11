@@ -23,7 +23,7 @@ import {
   Plus, ChevronLeft, ChevronRight, Calendar, Trash2, Link2,
   Share2, Copy, Check, FileText, CheckCircle2, Clock, AlertTriangle, RotateCcw, Building2,
   Download, FileX, Sheet, Printer, Film, Zap, User, UserPlus, UserCheck,
-  LayoutGrid, Image as ImageIcon, Play, Eye,
+  LayoutGrid, Image as ImageIcon, Play, Eye, Sparkles,
 } from "lucide-react";
 import { MediaLightbox, isMediaImage, isMediaVideo } from "@/components/ui/media-lightbox";
 import { format, addMonths, subMonths, getDaysInMonth, startOfMonth, getDay } from "date-fns";
@@ -79,6 +79,7 @@ export default function ContentPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [activeClientId, setActiveClientId] = useState<string>("");
   const [shareClientId, setShareClientId] = useState("");
+  const [autoAssigning, setAutoAssigning] = useState(false);
   const [view, setView] = useState<"studio" | "list" | "calendar" | "grid">(() => {
     if (typeof window !== "undefined") {
       const saved = sessionStorage.getItem("agencyos_content_view");
@@ -115,6 +116,40 @@ export default function ContentPage() {
     setView(newView);
     if (typeof window !== "undefined") {
       sessionStorage.setItem("agencyos_content_view", newView);
+    }
+  };
+
+  const handleAutoAssignMonth = async () => {
+    setAutoAssigning(true);
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("agency_token") : null;
+      const monthStr = format(currentMonth, "yyyy-MM");
+      const res = await fetch("/api/content-posts/auto-assign-month", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          month: monthStr,
+          clientId: activeClientId && activeClientId !== "ALL" ? activeClientId : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || "Failed to auto-assign");
+      }
+      qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
+      if (data.assignedCount === 0) {
+        toast.info("All posts for this month already have assignees.");
+      } else {
+        toast.success(`Auto-assigned ${data.assignedCount} post(s) with 3-day-prior deadlines.`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Auto-assign failed");
+    } finally {
+      setAutoAssigning(false);
     }
   };
 
@@ -595,9 +630,22 @@ export default function ContentPage() {
               Share Calendar
             </Button>
             {isManagerOrAdmin && (
-              <Button onClick={() => openCreate()} size="sm" className="h-8 gap-1.5 text-xs btn-micro-anim">
-                <Plus className="h-3.5 w-3.5" /> Add Post
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs border-purple-500/30 text-purple-600 hover:bg-purple-500/10"
+                  onClick={handleAutoAssignMonth}
+                  disabled={autoAssigning}
+                  title="Auto-assign unassigned posts: Graphics -> Ayushi, Videos -> Ruchit/Aalensh/Nilesh (or Mahesh/Karan if not on shoot), due 3 days prior"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {autoAssigning ? "Assigning..." : "Auto-Assign Month"}
+                </Button>
+                <Button onClick={() => openCreate()} size="sm" className="h-8 gap-1.5 text-xs btn-micro-anim">
+                  <Plus className="h-3.5 w-3.5" /> Add Post
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -650,9 +698,22 @@ export default function ContentPage() {
               Print
             </Button>
             {isManagerOrAdmin && (
-              <Button onClick={() => openCreate()} size="sm" className="h-8 gap-1.5 text-xs btn-micro-anim">
-                <Plus className="h-3.5 w-3.5" /> Add Post
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs border-purple-500/30 text-purple-600 hover:bg-purple-500/10"
+                  onClick={handleAutoAssignMonth}
+                  disabled={autoAssigning}
+                  title="Auto-assign unassigned posts: Graphics -> Ayushi, Videos -> Ruchit/Aalensh/Nilesh (or Mahesh/Karan if not on shoot), due 3 days prior"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {autoAssigning ? "Assigning..." : "Auto-Assign Month"}
+                </Button>
+                <Button onClick={() => openCreate()} size="sm" className="h-8 gap-1.5 text-xs btn-micro-anim">
+                  <Plus className="h-3.5 w-3.5" /> Add Post
+                </Button>
+              </>
             )}
           </div>
         </div>
