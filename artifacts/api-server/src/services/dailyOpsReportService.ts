@@ -613,6 +613,37 @@ export async function calculateDailyOpsData(opts: GenerateReportOptions = {}) {
     consolidatedLines.push(``, `✨ Everything is on track — no blockers.`);
   }
 
+  // Short normal-language human summary at the end
+  const plainParts: string[] = [];
+  if (totalLaggingCount === 0) {
+    plainParts.push(
+      `Today went smoothly with ${presentList.length} of ${staffUsers.length} team members present.`
+    );
+  } else {
+    plainParts.push(
+      `Today had a few delays (${totalLaggingCount} item(s) lagging), with ${presentList.length} of ${staffUsers.length} team members present.`
+    );
+  }
+  plainParts.push(
+    `${agencyMetrics.completedToday} task(s) were finished and ${agencyMetrics.inProgress} are still being worked on.`
+  );
+  if (uploadsTodayPending.length > 0 || contentDueTodayPending.length > 0) {
+    const issueBits: string[] = [];
+    if (uploadsTodayPending.length > 0) {
+      issueBits.push(`${uploadsTodayPending.length} upload(s) still pending for today`);
+    }
+    if (contentDueTodayPending.length > 0) {
+      issueBits.push(`${contentDueTodayPending.length} content piece(s) due today still in progress`);
+    }
+    plainParts.push(`Main check: ${issueBits.join(" and ")}.`);
+  } else if (laggingItems.length > 0) {
+    plainParts.push(`Please check the delayed item(s) above so tomorrow stays smooth.`);
+  } else {
+    plainParts.push(`Everyone with assigned work is on track and all uploads are clear.`);
+  }
+
+  consolidatedLines.push(``, `💬 In short: ${plainParts.join(" ")}`);
+
   const employeeReports = activeAssignedEmployees.map((e) => ({
     employeeId: e.employeeId,
     employeeName: e.employeeName,
