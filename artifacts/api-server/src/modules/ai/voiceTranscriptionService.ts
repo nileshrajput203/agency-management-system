@@ -4,6 +4,7 @@ import os from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { logger } from "../../lib/logger";
+import { getTelegramBotToken } from "../../services/dailyOpsDeliveryService";
 
 const execFileAsync = promisify(execFile);
 
@@ -12,7 +13,7 @@ export async function transcribeTelegramVoice(fileId: string): Promise<{
   transcript?: string;
   error?: string;
 }> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const token = await getTelegramBotToken();
   const whisperCli = process.env.WHISPER_CLI_PATH;
   const whisperModel = process.env.WHISPER_MODEL_PATH;
 

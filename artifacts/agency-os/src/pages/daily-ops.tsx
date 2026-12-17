@@ -95,6 +95,10 @@ export default function DailyOpsPage() {
   });
   const [testChatId, setTestChatId] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
+  const [telegramTokenInput, setTelegramTokenInput] = useState("");
+  const [whatsappTokenInput, setWhatsappTokenInput] = useState("");
+  const [whatsappPhoneIdInput, setWhatsappPhoneIdInput] = useState("");
+  const [credentialsNotice, setCredentialsNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -199,6 +203,59 @@ export default function DailyOpsPage() {
       await loadAll();
     } catch (err: any) {
       alert(err?.message || "Failed to update settings");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveTelegramToken = async (clear = false) => {
+    setBusy(true);
+    setCredentialsNotice(null);
+    try {
+      await api.patch("/daily-ops/settings", {
+        telegramBotToken: clear ? "" : telegramTokenInput.trim(),
+      });
+      setTelegramTokenInput("");
+      await loadAll();
+      setCredentialsNotice({
+        type: "ok",
+        text: clear
+          ? "Saved Telegram bot token cleared."
+          : "Telegram bot token verified & saved! You can now retry failed deliveries or send a test message.",
+      });
+    } catch (err: any) {
+      setCredentialsNotice({
+        type: "err",
+        text: err?.message || "Failed to save Telegram bot token",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveWhatsappCredentials = async (clear = false) => {
+    setBusy(true);
+    setCredentialsNotice(null);
+    try {
+      const payload: Record<string, any> = clear
+        ? { whatsappAccessToken: "", whatsappPhoneNumberId: "" }
+        : {
+            ...(whatsappTokenInput.trim() ? { whatsappAccessToken: whatsappTokenInput.trim() } : {}),
+            ...(whatsappPhoneIdInput.trim() ? { whatsappPhoneNumberId: whatsappPhoneIdInput.trim() } : {}),
+          };
+      await api.patch("/daily-ops/settings", payload);
+      setWhatsappTokenInput("");
+      setWhatsappPhoneIdInput("");
+      await loadAll();
+      setCredentialsNotice({
+        type: "ok",
+        text: clear ? "Saved WhatsApp credentials cleared." : "WhatsApp Cloud API credentials saved.",
+      });
+    } catch (err: any) {
+      setCredentialsNotice({
+        type: "err",
+        text: err?.message || "Failed to save WhatsApp credentials",
+      });
     } finally {
       setBusy(false);
     }
@@ -560,9 +617,20 @@ export default function DailyOpsPage() {
                           <span>
                             {l.recipientName} ({l.channel} • {l.messageType})
                           </span>
-                          <span className={l.status === "SENT" ? "text-emerald-600 font-semibold" : "text-red-600 font-semibold"}>
-                            {l.status} (Attempts: {l.attemptCount}) {l.errorMessage ? `— ${l.errorMessage}` : ""}
-                          </span>
+                          <div className="flex items-center gap-2 flex-wrap justify-end">
+                            <span className={l.status === "SENT" ? "text-emerald-600 font-semibold" : "text-red-600 font-semibold"}>
+                              {l.status} (Attempts: {l.attemptCount}) {l.errorMessage ? `— ${l.errorMessage}` : ""}
+                            </span>
+                            {l.status !== "SENT" && String(l.errorMessage || "").includes("TELEGRAM_BOT_TOKEN") && (
+                              <button
+                                type="button"
+                                onClick={() => setTab("settings")}
+                                className="px-2 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 font-medium"
+                              >
+                                Configure Token →
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -583,15 +651,109 @@ export default function DailyOpsPage() {
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between p-2.5 rounded bg-muted/40">
                 <span>Telegram Bot (@BBmanagementbot)</span>
-                <span className={settingsData?.credentialsStatus?.telegramConfigured ? "text-emerald-600 font-semibold" : "text-amber-600"}>
-                  {settingsData?.credentialsStatus?.telegramConfigured ? "Configured on Server" : "Missing TELEGRAM_BOT_TOKEN"}
+                <span className={settingsData?.credentialsStatus?.telegramConfigured ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                  {settingsData?.credentialsStatus?.telegramConfigured
+                    ? `Configured (${settingsData.credentialsStatus.telegramSource === "database" ? "App Settings" : "Server Env"}${settingsData.credentialsStatus.telegramTokenHint ? ` • ${settingsData.credentialsStatus.telegramTokenHint}` : ""})`
+                    : "Missing TELEGRAM_BOT_TOKEN"}
                 </span>
               </div>
               <div className="flex items-center justify-between p-2.5 rounded bg-muted/40">
                 <span>Meta WhatsApp Business Cloud API</span>
                 <span className={settingsData?.credentialsStatus?.whatsappConfigured ? "text-emerald-600 font-semibold" : "text-muted-foreground"}>
-                  {settingsData?.credentialsStatus?.whatsappConfigured ? "Configured on Server" : "Add WHATSAPP_ACCESS_TOKEN & PHONE_NUMBER_ID in .env"}
+                  {settingsData?.credentialsStatus?.whatsappConfigured
+                    ? `Configured (${settingsData.credentialsStatus.whatsappSource === "database" ? "App Settings" : "Server Env"})`
+                    : "Add WHATSAPP_ACCESS_TOKEN & PHONE_NUMBER_ID below or in .env"}
                 </span>
+              </div>
+            </div>
+
+            {credentialsNotice && (
+              <div
+                className={`p-2.5 rounded-lg text-xs border ${
+                  credentialsNotice.type === "ok"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                    : "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300"
+                }`}
+              >
+                {credentialsNotice.text}
+              </div>
+            )}
+
+            <div className="pt-2 border-t space-y-2">
+              <label className="text-xs font-medium block">
+                Telegram Bot Token (from @BotFather)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  placeholder="e.g. 123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+                  value={telegramTokenInput}
+                  onChange={(e) => setTelegramTokenInput(e.target.value)}
+                  className="flex-1 px-3 py-1.5 rounded-lg border bg-background text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSaveTelegramToken(false)}
+                  disabled={busy || !telegramTokenInput.trim()}
+                  className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
+                >
+                  Save Token
+                </button>
+                {settingsData?.credentialsStatus?.telegramSavedInDb && (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveTelegramToken(true)}
+                    disabled={busy}
+                    className="px-2.5 py-1.5 rounded-lg border text-xs font-medium hover:bg-accent"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Saved tokens are stored securely on the server and override missing environment variables without a redeploy.
+              </p>
+            </div>
+
+            <div className="pt-2 border-t space-y-2">
+              <label className="text-xs font-medium block">
+                WhatsApp Cloud API Credentials (Optional)
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder={settingsData?.credentialsStatus?.whatsappPhoneNumberId ? `Phone ID: ${settingsData.credentialsStatus.whatsappPhoneNumberId}` : "Phone Number ID"}
+                  value={whatsappPhoneIdInput}
+                  onChange={(e) => setWhatsappPhoneIdInput(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border bg-background text-xs"
+                />
+                <input
+                  type="password"
+                  placeholder="Permanent / System Access Token"
+                  value={whatsappTokenInput}
+                  onChange={(e) => setWhatsappTokenInput(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border bg-background text-xs"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSaveWhatsappCredentials(false)}
+                  disabled={busy || (!whatsappTokenInput.trim() && !whatsappPhoneIdInput.trim())}
+                  className="px-3 py-1 rounded-lg border text-xs font-medium hover:bg-accent disabled:opacity-50"
+                >
+                  Save WhatsApp Credentials
+                </button>
+                {settingsData?.credentialsStatus?.whatsappSavedInDb && (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveWhatsappCredentials(true)}
+                    disabled={busy}
+                    className="px-2.5 py-1 rounded-lg border text-xs font-medium hover:bg-accent"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
             </div>
 

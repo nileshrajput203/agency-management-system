@@ -26,6 +26,7 @@ import { recomputeEmployeeIntelligenceProfiles } from "./employeeIntelligenceSer
 import { searchAgencyMemory } from "./aiMemoryService";
 import { getAiBusinessInsights } from "./aiBusinessIntelligence";
 import { evaluateActiveWorkflowRules } from "./aiWorkflowEvaluator";
+import { getTelegramBotToken } from "../../services/dailyOpsDeliveryService";
 
 const router = Router();
 
@@ -45,18 +46,19 @@ function assertAiManager(req: any) {
 router.get(
   "/status",
   asyncHandler(async (_req, res) => {
-    const [ollama, settings, pendingBatches, profiles] = await Promise.all([
+    const [ollama, settings, pendingBatches, profiles, telegramToken] = await Promise.all([
       checkOllamaHealth(),
       getAiSettings(),
       db.select().from(aiActionBatchesTable).where(eq(aiActionBatchesTable.status, "PENDING_APPROVAL")),
       db.select().from(aiEmployeeProfilesTable),
+      getTelegramBotToken(),
     ]);
     res.json({
       ollama,
       settings,
       pendingBatchesCount: pendingBatches.length,
       profilesCount: profiles.length,
-      telegramBotConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+      telegramBotConfigured: Boolean(telegramToken),
     });
   })
 );

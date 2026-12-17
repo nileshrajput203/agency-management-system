@@ -11,13 +11,14 @@ import {
   processAiConversationMessage,
 } from "./aiOrchestrator";
 import { transcribeTelegramVoice } from "./voiceTranscriptionService";
+import { getTelegramBotToken } from "../../services/dailyOpsDeliveryService";
 
 let telegramOffset = 0;
 let pollingTimer: NodeJS.Timeout | null = null;
 let isPolling = false;
 
 async function tgCall(method: string, body: Record<string, any>) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const token = await getTelegramBotToken();
   if (!token) return null;
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST",
@@ -185,8 +186,10 @@ export async function handleTelegramUpdate(update: any): Promise<{ handled: bool
   return { handled: true, action: aiResult.intent };
 }
 
-export function startTelegramAiPolling() {
-  if (process.env.NODE_ENV === "test" || !process.env.TELEGRAM_BOT_TOKEN || pollingTimer) return;
+export async function startTelegramAiPolling() {
+  if (process.env.NODE_ENV === "test" || pollingTimer) return;
+  const initialToken = await getTelegramBotToken();
+  if (!initialToken) return;
 
   pollingTimer = setInterval(async () => {
     if (isPolling) return;

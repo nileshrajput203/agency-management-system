@@ -257,7 +257,9 @@ export function EmployeeTasksView() {
     assignedTasks.filter((t) => isCompletedTask(t.status))
   );
 
-  const myRequests = (tasks ?? []).filter((t) => t.requestedBy === user?.id);
+  const myRequests = (tasks ?? []).filter(
+    (t) => t.requestedBy === user?.id && Boolean(t.approvalStatus) && t.approvalStatus !== "NOT_REQUIRED"
+  );
 
   const filteredRequests = sortTasksByDueDate(myRequests.filter((t) => {
     if (priorityFilter !== "ALL" && t.priority !== priorityFilter) return false;
@@ -283,8 +285,10 @@ export function EmployeeTasksView() {
         return <Badge className="bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900">Rejected</Badge>;
       case "MODIFIED":
         return <Badge className="bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-900">Modified</Badge>;
+      case "NOT_REQUIRED":
+        return <Badge className="bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-900/50 dark:text-slate-300 dark:border-slate-800">Direct Task</Badge>;
       default:
-        return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900">Approved</Badge>;
+        return <Badge className="bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-900/50 dark:text-slate-300 dark:border-slate-800">Direct Task</Badge>;
     }
   };
 

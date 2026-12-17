@@ -381,7 +381,13 @@ export function AdminTasksView() {
     return true;
   }));
 
-  const myRequests = (tasks ?? []).filter((t) => t.requestedBy === user?.id || (t as any).createdBy === user?.id);
+  const myRequests = (tasks ?? []).filter(
+    (t) =>
+      t.requestedBy === user?.id &&
+      Boolean(t.approvalStatus) &&
+      t.approvalStatus !== "NOT_REQUIRED" &&
+      !(t.approvalStatus === "APPROVED" && t.approvedBy === user?.id)
+  );
   const filteredRequests = myRequests.filter((t) => {
     if (priorityFilter !== "ALL" && t.priority !== priorityFilter) return false;
     if (searchQuery) {
@@ -452,7 +458,7 @@ export function AdminTasksView() {
   }).sort((a, b) => b.todayTasks.length - a.todayTasks.length || b.pendingTasks.length - a.pendingTasks.length);
 
   const taskStatChips = [
-    { label: "Approved", value: activeTasks.length, accent: "border-l-primary", icon: <ListTodo className="h-4 w-4" /> },
+    { label: "Active Tasks", value: activeTasks.length, accent: "border-l-primary", icon: <ListTodo className="h-4 w-4" /> },
     { label: "Due Today", value: totalDueToday, accent: "border-l-amber-500", icon: <Calendar className="h-4 w-4" /> },
     { label: "In Progress", value: totalInProg, accent: "border-l-blue-500", icon: <Clock className="h-4 w-4" /> },
     { label: "Completed", value: totalDone, accent: "border-l-emerald-500", icon: <CheckCircle2 className="h-4 w-4" /> },
@@ -471,8 +477,10 @@ export function AdminTasksView() {
         return <Badge className="bg-blue-100 text-blue-800 border-blue-200">Modified</Badge>;
       case "MANAGER_APPROVED":
         return <Badge className="bg-violet-100 text-violet-800 border-violet-200">Manager Approved</Badge>;
+      case "NOT_REQUIRED":
+        return <Badge className="bg-slate-100 text-slate-800 border-slate-200">Direct Task</Badge>;
       default:
-        return <Badge className="bg-slate-100 text-slate-800 border-slate-200">Approved</Badge>;
+        return <Badge className="bg-slate-100 text-slate-800 border-slate-200">Direct Task</Badge>;
     }
   };
 

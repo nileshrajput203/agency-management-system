@@ -21,7 +21,10 @@ import {
   isValidE164Phone,
   isValidTelegramChatId,
   defaultTransportSender,
+  resolveDailyOpsCredentials,
+  maskSecret,
 } from "../services/dailyOpsDeliveryService";
+import { startTelegramAiPolling } from "../modules/ai/telegramAiAdapter";
 
 const router = Router();
 
@@ -222,6 +225,12 @@ router.post(
   })
 );
 
+function sanitizeSettingsResponse(settings: any) {
+  if (!settings) return null;
+  const { telegramBotToken: _tg, whatsappAccessToken: _wa, ...safe } = settings;
+  return safe;
+}
+
 // GET /api/daily-ops/settings
 router.get(
   "/settings",
@@ -234,9 +243,10 @@ router.get(
       .select()
       .from(schedulerLocksTable)
       .where(eq(schedulerLocksTable.lockName, "daily_ops_7pm_report"));
+    const creds = resolveDailyOpsCredentials(settings);
 
     res.json({
-      settings: settings || {
+      settings: sanitizeSettingsResponse(settings) || {
         id: "default",
         timezone: "Asia/Kolkata",
         cutoffTime: "19:00",
@@ -245,10 +255,18 @@ router.get(
         telegramEnabled: true,
         sendIndividualToEmployees: false,
         aiSummaryEnabled: false,
+        whatsappPhoneNumberId: null,
       },
       credentialsStatus: {
-        telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
-        whatsappConfigured: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+        telegramConfigured: Boolean(creds.telegramBotToken),
+        telegramSource: creds.telegramSource,
+        telegramTokenHint: maskSecret(creds.telegramBotToken),
+        telegramSavedInDb: Boolean(settings?.telegramBotToken?.trim()),
+        whatsappConfigured: Boolean(creds.whatsappAccessToken && creds.whatsappPhoneNumberId),
+        whatsappSource: creds.whatsappSource,
+        whatsappTokenHint: maskSecret(creds.whatsappAccessToken),
+        whatsappPhoneNumberId: creds.whatsappPhoneNumberId,
+        whatsappSavedInDb: Boolean(settings?.whatsappAccessToken?.trim() || settings?.whatsappPhoneNumberId?.trim()),
       },
       schedulerState: lock || null,
     });
@@ -269,6 +287,9 @@ router.patch(
       aiSummaryEnabled,
       whatsappTemplateName,
       whatsappTemplateLang,
+      telegramBotToken,
+      whatsappAccessToken,
+      whatsappPhoneNumberId,
     } = req.body || {};
 
     if (cutoffTime && !/^\d{2}:\d{2}$/.test(String(cutoffTime))) {
@@ -293,6 +314,37 @@ router.patch(
     if (whatsappTemplateName !== undefined) updates.whatsappTemplateName = String(whatsappTemplateName);
     if (whatsappTemplateLang !== undefined) updates.whatsappTemplateLang = String(whatsappTemplateLang);
 
+    if (telegramBotToken !== undefined) {
+      const trimmedToken = String(telegramBotToken ?? "").trim();
+      if (trimmedToken) {
+        if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(trimmedToken)) {
+          throw createError("Invalid Telegram Bot Token format (expected 123456789:ABC... from @BotFather)", 400);
+        }
+        try {
+          const tgRes = await fetch(`https://api.telegram.org/bot${trimmedToken}/getMe`);
+          const tgJson: any = await tgRes.json().catch(() => ({}));
+          if (tgRes.status === 401 || tgRes.status === 404 || (tgRes.ok && tgJson.ok === false)) {
+            throw createError(tgJson?.description || "Telegram rejected this bot token", 400);
+          }
+        } catch (err: any) {
+          if (err?.statusCode === 400) throw err;
+        }
+        updates.telegramBotToken = trimmedToken;
+      } else {
+        updates.telegramBotToken = null;
+      }
+    }
+
+    if (whatsappAccessToken !== undefined) {
+      const trimmedWa = String(whatsappAccessToken ?? "").trim();
+      updates.whatsappAccessToken = trimmedWa || null;
+    }
+
+    if (whatsappPhoneNumberId !== undefined) {
+      const trimmedPhoneId = String(whatsappPhoneNumberId ?? "").trim();
+      updates.whatsappPhoneNumberId = trimmedPhoneId || null;
+    }
+
     const [updated] = await db
       .insert(dailyOpsSettingsTable)
       .values({ id: "default", ...updates })
@@ -302,8 +354,19 @@ router.patch(
       })
       .returning();
 
-    await recordAdminAudit(req, "DAILY_OPS_SETTINGS_UPDATED", JSON.stringify(updates));
-    res.json(updated);
+    if (updates.telegramBotToken) {
+      startTelegramAiPolling().catch(() => {});
+    }
+
+    const auditUpdates = { ...updates };
+    if ("telegramBotToken" in auditUpdates) {
+      auditUpdates.telegramBotToken = auditUpdates.telegramBotToken ? "[REDACTED]" : null;
+    }
+    if ("whatsappAccessToken" in auditUpdates) {
+      auditUpdates.whatsappAccessToken = auditUpdates.whatsappAccessToken ? "[REDACTED]" : null;
+    }
+    await recordAdminAudit(req, "DAILY_OPS_SETTINGS_UPDATED", JSON.stringify(auditUpdates));
+    res.json(sanitizeSettingsResponse(updated));
   })
 );
 

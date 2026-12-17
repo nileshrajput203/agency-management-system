@@ -95,7 +95,7 @@ function sanitizeTask(body: any, isUpdate = false) {
     enums: {
       status: ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "BLOCKED", "COMPLETED"],
       priority: ["LOW", "MEDIUM", "HIGH", "URGENT"],
-      approvalStatus: ["PENDING", "APPROVED", "REJECTED", "MODIFIED", "MANAGER_APPROVED"],
+      approvalStatus: ["PENDING", "APPROVED", "REJECTED", "MODIFIED", "MANAGER_APPROVED", "NOT_REQUIRED"],
     },
   });
   // Pass through non-sensitive string fields not in the validator
@@ -235,12 +235,12 @@ router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res
     sanitized.requestedAt = new Date();
     sanitized.assigneeId = requesterId; // Employees request tasks for themselves
   } else {
-    // Admin / Manager created tasks are immediately active and approved
-    sanitized.approvalStatus = "APPROVED";
-    sanitized.requestedBy = requesterId;
-    sanitized.requestedAt = new Date();
-    sanitized.approvedBy = requesterId;
-    sanitized.approvedAt = new Date();
+    // Admin / Manager created manual tasks are immediately active without auto-approving as a request
+    sanitized.approvalStatus = "NOT_REQUIRED";
+    sanitized.requestedBy = null;
+    sanitized.requestedAt = null;
+    sanitized.approvedBy = null;
+    sanitized.approvedAt = null;
     if (!sanitized.assigneeId) {
       sanitized.assigneeId = requesterId;
     }
@@ -427,6 +427,7 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
     const isApprovedOrModified =
       task.approvalStatus === "APPROVED" ||
       task.approvalStatus === "MODIFIED" ||
+      task.approvalStatus === "NOT_REQUIRED" ||
       !task.approvalStatus;
 
     if (isPending) {

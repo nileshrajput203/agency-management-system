@@ -43,10 +43,10 @@ server.on("error", (err) => {
 bootstrapDatabase()
   .then(() => {
     startDailyOpsScheduler();
-    startTelegramAiPolling();
+    startTelegramAiPolling().catch((err) => logger.warn({ err }, "Failed to start Telegram AI polling"));
   })
   .catch((err) => {
     logger.error({ err }, "Database bootstrap encountered an error, running server anyway...");
     startDailyOpsScheduler();
-    startTelegramAiPolling();
+    startTelegramAiPolling().catch((pollErr) => logger.warn({ err: pollErr }, "Failed to start Telegram AI polling"));
   });

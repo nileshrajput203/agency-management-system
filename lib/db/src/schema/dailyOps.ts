@@ -52,6 +52,9 @@ export const dailyOpsSettingsTable = pgTable("daily_ops_settings", {
   aiSummaryEnabled: boolean("ai_summary_enabled").notNull().default(false),
   whatsappTemplateName: text("whatsapp_template_name").default("daily_ops_report"),
   whatsappTemplateLang: text("whatsapp_template_lang").default("en"),
+  telegramBotToken: text("telegram_bot_token"),
+  whatsappAccessToken: text("whatsapp_access_token"),
+  whatsappPhoneNumberId: text("whatsapp_phone_number_id"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

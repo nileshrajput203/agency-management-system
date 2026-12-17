@@ -39,6 +39,77 @@ export function chunkText(text: string, maxLen = 3800): string[] {
   return chunks;
 }
 
+export interface ResolvedDailyOpsCredentials {
+  telegramBotToken: string | null;
+  telegramSource: "database" | "env" | null;
+  whatsappAccessToken: string | null;
+  whatsappPhoneNumberId: string | null;
+  whatsappSource: "database" | "env" | null;
+}
+
+export function maskSecret(value?: string | null): string | null {
+  const s = value?.trim();
+  if (!s) return null;
+  if (s.length <= 8) return "••••";
+  return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+}
+
+export function resolveDailyOpsCredentials(
+  settingsRow?: {
+    telegramBotToken?: string | null;
+    whatsappAccessToken?: string | null;
+    whatsappPhoneNumberId?: string | null;
+  } | null
+): ResolvedDailyOpsCredentials {
+  const dbTg = settingsRow?.telegramBotToken?.trim() || "";
+  const envTg = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const telegramBotToken = dbTg || envTg || null;
+  const telegramSource: "database" | "env" | null = dbTg ? "database" : envTg ? "env" : null;
+
+  const dbWaToken = settingsRow?.whatsappAccessToken?.trim() || "";
+  const envWaToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim() || "";
+  const dbWaPhoneId = settingsRow?.whatsappPhoneNumberId?.trim() || "";
+  const envWaPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() || "";
+  const whatsappAccessToken = dbWaToken || envWaToken || null;
+  const whatsappPhoneNumberId = dbWaPhoneId || envWaPhoneId || null;
+  const whatsappSource: "database" | "env" | null =
+    whatsappAccessToken && whatsappPhoneNumberId
+      ? dbWaToken || dbWaPhoneId
+        ? "database"
+        : "env"
+      : null;
+
+  return {
+    telegramBotToken,
+    telegramSource,
+    whatsappAccessToken,
+    whatsappPhoneNumberId,
+    whatsappSource,
+  };
+}
+
+export async function loadDailyOpsCredentials(): Promise<ResolvedDailyOpsCredentials> {
+  try {
+    const [settings] = await db
+      .select({
+        telegramBotToken: dailyOpsSettingsTable.telegramBotToken,
+        whatsappAccessToken: dailyOpsSettingsTable.whatsappAccessToken,
+        whatsappPhoneNumberId: dailyOpsSettingsTable.whatsappPhoneNumberId,
+      })
+      .from(dailyOpsSettingsTable)
+      .where(eq(dailyOpsSettingsTable.id, "default"))
+      .limit(1);
+    return resolveDailyOpsCredentials(settings);
+  } catch {
+    return resolveDailyOpsCredentials(null);
+  }
+}
+
+export async function getTelegramBotToken(): Promise<string | null> {
+  const creds = await loadDailyOpsCredentials();
+  return creds.telegramBotToken;
+}
+
 export interface DeliveryTransportResult {
   ok: boolean;
   providerMessageId?: string;
@@ -54,6 +125,9 @@ export type TransportSender = (params: {
   templateName?: string | null;
   templateLang?: string | null;
   reportingDate: string;
+  telegramBotToken?: string | null;
+  whatsappAccessToken?: string | null;
+  whatsappPhoneNumberId?: string | null;
 }) => Promise<DeliveryTransportResult>;
 
 export const defaultTransportSender: TransportSender = async ({
@@ -63,11 +137,18 @@ export const defaultTransportSender: TransportSender = async ({
   templateName,
   templateLang,
   reportingDate,
+  telegramBotToken,
+  whatsappAccessToken,
+  whatsappPhoneNumberId,
 }) => {
   if (channel === "TELEGRAM") {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const token = telegramBotToken || (await getTelegramBotToken());
     if (!token) {
-      return { ok: false, error: "TELEGRAM_BOT_TOKEN is not configured on server", retryable: false };
+      return {
+        ok: false,
+        error: "TELEGRAM_BOT_TOKEN is not configured on server. Add it in Bot, WhatsApp & Schedule settings or server environment variables.",
+        retryable: false,
+      };
     }
     const chunks = chunkText(text, 3900);
     let lastMsgId = "";
@@ -89,7 +170,7 @@ export const defaultTransportSender: TransportSender = async ({
             ok: false,
             error: json.description || `Telegram HTTP ${res.status}`,
             retryable: res.status === 429 || res.status >= 500,
-            tokenExpired: res.status === 401,
+            tokenExpired: isAuth,
           };
         }
         lastMsgId = String(json.result?.message_id || "");
@@ -101,8 +182,13 @@ export const defaultTransportSender: TransportSender = async ({
   }
 
   // Official Meta WhatsApp Business Platform Cloud API
-  const waToken = process.env.WHATSAPP_ACCESS_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  let waToken = whatsappAccessToken || null;
+  let phoneNumberId = whatsappPhoneNumberId || null;
+  if (!waToken || !phoneNumberId) {
+    const creds = await loadDailyOpsCredentials();
+    waToken = waToken || creds.whatsappAccessToken;
+    phoneNumberId = phoneNumberId || creds.whatsappPhoneNumberId;
+  }
   const apiVersion = process.env.WHATSAPP_API_VERSION || "v21.0";
   if (!waToken || !phoneNumberId) {
     return {
@@ -204,6 +290,7 @@ export async function deliverDailyOpsReport(
     .select()
     .from(dailyOpsSettingsTable)
     .where(eq(dailyOpsSettingsTable.id, "default"));
+  const creds = resolveDailyOpsCredentials(settings);
 
   const recipients = await db
     .select()
@@ -293,6 +380,9 @@ export async function deliverDailyOpsReport(
             templateName: settings?.whatsappTemplateName,
             templateLang: settings?.whatsappTemplateLang,
             reportingDate: report.reportingDate,
+            telegramBotToken: creds.telegramBotToken,
+            whatsappAccessToken: creds.whatsappAccessToken,
+            whatsappPhoneNumberId: creds.whatsappPhoneNumberId,
           },
           retryDelaysMs
         );

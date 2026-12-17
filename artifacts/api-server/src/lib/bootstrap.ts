@@ -393,7 +393,27 @@ export async function ensureSubprojectsTable(): Promise<void> {
       order_index INTEGER DEFAULT 0,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
-    )`
+    )`,
+    `CREATE TABLE IF NOT EXISTS daily_ops_settings (
+      id TEXT PRIMARY KEY DEFAULT 'default',
+      timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+      cutoff_time TEXT NOT NULL DEFAULT '19:00',
+      scheduler_enabled BOOLEAN NOT NULL DEFAULT true,
+      whatsapp_enabled BOOLEAN NOT NULL DEFAULT false,
+      telegram_enabled BOOLEAN NOT NULL DEFAULT true,
+      send_individual_to_employees BOOLEAN NOT NULL DEFAULT false,
+      ai_summary_enabled BOOLEAN NOT NULL DEFAULT false,
+      whatsapp_template_name TEXT DEFAULT 'daily_ops_report',
+      whatsapp_template_lang TEXT DEFAULT 'en',
+      telegram_bot_token TEXT,
+      whatsapp_access_token TEXT,
+      whatsapp_phone_number_id TEXT,
+      updated_by TEXT,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
+    )`,
+    `ALTER TABLE daily_ops_settings ADD COLUMN IF NOT EXISTS telegram_bot_token TEXT`,
+    `ALTER TABLE daily_ops_settings ADD COLUMN IF NOT EXISTS whatsapp_access_token TEXT`,
+    `ALTER TABLE daily_ops_settings ADD COLUMN IF NOT EXISTS whatsapp_phone_number_id TEXT`
   ];
 
   for (const stmt of statements) {

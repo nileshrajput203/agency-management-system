@@ -44,7 +44,7 @@ describe("Tasks Workflow Integration Tests (/api/tasks)", () => {
     employeeToken = signToken(employeeId);
   }, 20000);
 
-  it("Admin/Manager creates an approved task", async () => {
+  it("Admin/Manager creates a direct manual task without auto-approving as a request", async () => {
     const res = await request(app)
       .post("/api/tasks")
       .set("Authorization", `Bearer ${adminToken}`)
@@ -59,7 +59,9 @@ describe("Tasks Workflow Integration Tests (/api/tasks)", () => {
     expect(res.status).toBe(201);
     expect(res.body.id).toBeDefined();
     expect(res.body.status).toBe("TODO");
-    expect(res.body.approvalStatus).toBe("APPROVED");
+    expect(res.body.approvalStatus).toBe("NOT_REQUIRED");
+    expect(res.body.requestedBy).toBeNull();
+    expect(res.body.approvedBy).toBeNull();
     testTaskId = res.body.id;
   });
 

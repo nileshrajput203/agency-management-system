@@ -80,6 +80,7 @@ export async function getDashboardStatsService(userId: string) {
     const activeEmployeeTasks = employeeTasks.filter((t) =>
       t.approvalStatus === "APPROVED" ||
       t.approvalStatus === "MODIFIED" ||
+      t.approvalStatus === "NOT_REQUIRED" ||
       !t.approvalStatus
     );
 
@@ -247,7 +248,10 @@ export async function getDashboardStatsService(userId: string) {
       ));
 
     const approvedMyTasks = myTasksList.filter((t) =>
-      t.approvalStatus === "APPROVED" || t.approvalStatus === "MODIFIED" || !t.approvalStatus
+      t.approvalStatus === "APPROVED" ||
+      t.approvalStatus === "MODIFIED" ||
+      t.approvalStatus === "NOT_REQUIRED" ||
+      !t.approvalStatus
     );
 
     const formattedMyTasks = approvedMyTasks.map((t) => ({
